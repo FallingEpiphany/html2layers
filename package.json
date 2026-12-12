@@ -1,0 +1,70 @@
+{
+  "name": "@fallingepiphany/html2layers",
+  "version": "0.1.0",
+  "description": "Capture live HTML components as transparent texture layers, compositing metadata, and Blender planes.",
+  "type": "module",
+  "license": "MIT",
+  "author": "FallingEpiphany",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/FallingEpiphany/html2layers.git"
+  },
+  "homepage": "https://github.com/FallingEpiphany/html2layers#readme",
+  "keywords": [
+    "dom",
+    "canvas",
+    "layers",
+    "textures",
+    "blender"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/browser.d.ts",
+      "import": "./dist/browser.js"
+    },
+    "./node": {
+      "types": "./dist/node.d.ts",
+      "import": "./dist/node.js"
+    },
+    "./browser": {
+      "types": "./dist/browser.d.ts",
+      "import": "./dist/browser.js"
+    },
+    "./browser.global.js": "./dist/browser.global.js"
+  },
+  "files": [
+    "dist",
+    "blender",
+    "examples",
+    "README.md",
+    "README.zh-CN.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "format": "node scripts/format.mjs",
+    "format:check": "node scripts/format.mjs --check",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run build && node --test test/*.test.mjs",
+    "check": "npm run format:check && npm run typecheck && npm test",
+    "prepack": "npm run build"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "dependencies": {
+    "fflate": "0.8.4"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "@types/pngjs": "6.0.5",
+    "esbuild": "0.28.2",
+    "playwright": "1.66.0",
+    "pngjs": "7.0.0",
+    "prettier": "3.10.2",
+    "typescript": "5.9.3"
+  }
+}
