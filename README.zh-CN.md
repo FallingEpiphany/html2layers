@@ -4,9 +4,9 @@
 
 把当前网页组件捕获为**原生 PNG 图层 + DOM/CSS 结构化数据**。库临时接入原 DOM，取得 HTML-in-Canvas 快照后恢复捕获自身的改动；ZIP 中包含 `layers.json` 和 `layers/*.png`。
 
-![导出的 UI 图层在 Blender 中排列为正交等轴视图](docs/assets/isometric.webp)
+![暗色背景中的原生 UI 分层与逐字蓝色矩形边界框](docs/assets/isometric-id.webp)
 
-导出的 UI 图层，在 Blender 中排列并渲染为正交等轴分层预览。
+原生 UI 图层在 Blender 中排列为正交等轴视图，以暗背景和细蓝方框展示拆分结果。
 
 ## 浏览器中直接调用
 
@@ -98,9 +98,7 @@ await h.captureAndDownload("#card", {
 
 `fragments: true` 只增加 SVG，不增加细分 PNG；`raster: true` 才额外从原生快照裁出 PNG，供 Blender 消费端使用。`manifest.fragments.items[]` 按逻辑 DOM 文字流排列，每个 Unicode 字素和 SVG 图标都有独立 ID、所属图层、DOM Range 几何与动画目标。原有 `layers[]` 与它并列保存。文字 SVG 保留字体引用和整行塑形上下文，通过裁剪窗口分字，不冒充字体转曲；详见[细分数据与限制](docs/fragments.md)。
 
-![原始原生图层，每个字素与 SVG 图标都有同色细蓝矩形边界框](docs/assets/isometric-id.webp)
-
-沿用参考图的场景，直接展示原始整块 PNG 图层，为 254 个可见文字字素和 8 个 SVG 图标标注矩形边界框。方框复用组件边界的蓝色材质，宽度为 0.75 个渲染像素。完整数组含空白，共 292 项。预览使用无损 WebP；逐字对象和打字机动画保留在另一个 Blender 视图层。
+上方预览直接展示原始整块 PNG 图层，为 254 个可见文字字素和 8 个 SVG 图标标注矩形边界框。方框复用组件边界的蓝色材质，宽度为 0.75 个渲染像素。完整数组含空白，共 292 项。预览使用无损 WebP；逐字对象和打字机动画保留在另一个 Blender 视图层。
 
 可选 Blender 消费端使用 `representation: "fragments"`、`typewriter: { startFrame: 1, framesPerFragment: 2 }`，创建真实父子对象和常量可见性关键帧，默认使用原色。矩形提示框属于消费端展示；可选的 ID 叠色参数见[细分指南](docs/fragments.md)，这些操作仍独立于浏览器捕获。
 

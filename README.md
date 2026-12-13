@@ -4,9 +4,9 @@
 
 Capture a live web component as **native PNG layers + structured DOM/CSS data**. The library borrows the original DOM, obtains HTML-in-Canvas snapshots, and restores its capture-owned changes. A ZIP contains `layers.json` and `layers/*.png`.
 
-![Exported UI layers arranged in an orthographic isometric view in Blender](docs/assets/isometric.webp)
+![Native UI layers and per-grapheme blue bounds in a dark orthographic isometric scene](docs/assets/isometric-id.webp)
 
-Exported UI layers, arranged and rendered in Blender as an orthographic isometric view.
+Exported native UI layers, arranged in Blender as an orthographic isometric view with thin blue bounds on a dark backdrop.
 
 ## Browser-first delivery
 
@@ -98,9 +98,7 @@ await h.captureAndDownload("#card", {
 
 `fragments: true` exports SVGs with no fragment PNGs; `raster: true` additionally crops PNGs from native snapshots for the Blender consumer. `manifest.fragments.items[]` follows logical DOM text flow, with unique IDs, selected-layer parents, DOM Range geometry and animation targets for each Unicode grapheme and SVG icon. Whole `layers[]` remain alongside it. Text SVGs reference fonts and preserve shaped line context through clipping; they are not outlined fonts. See [fragment data and limitations](docs/fragments.md).
 
-![Original native layers with blue rectangular bounds around each grapheme and SVG icon](docs/assets/isometric-id.webp)
-
-The reference staging displays the original whole native PNG layers. Blue rectangles mark 254 visible text graphemes and 8 SVG icons, using the same material as the component bounds at 0.75 render pixels. The complete flow has 292 entries, including whitespace. The preview is lossless WebP; the fragment typewriter objects are retained in a separate Blender view layer.
+The preview above displays the original whole native PNG layers. Blue rectangles mark 254 visible text graphemes and 8 SVG icons, using the same material as the component bounds at 0.75 render pixels. The complete flow has 292 entries, including whitespace. The preview is lossless WebP; the fragment typewriter objects are retained in a separate Blender view layer.
 
 For the optional Blender consumer, use `representation: "fragments"` and `typewriter: { startFrame: 1, framesPerFragment: 2 }`. It creates actual child objects and constant visibility keyframes, using native colors by default. Rectangular guides belong to consumer presentation. Optional ID-tint controls are described in the [fragment guide](docs/fragments.md); they stay separate from browser capture.
 
