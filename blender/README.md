@@ -30,6 +30,10 @@ These calls also have ESM exports. `saveBlenderBundle()` writes the ordinary dat
 
 ## Real object hierarchy
 
+For per-grapheme and SVG-icon objects, capture with `fragments: { raster: true }`, then use `representation: "fragments"` in Node or `--representation fragments` on the CLI. Whole layers stay as parents; their duplicate pixels are hidden. Native crops are packed and SVG sources retained on each object. SVG-only capture is valid data, but this consumer explicitly requires native fragment PNGs.
+
+Add `typewriter: { startFrame: 1, framesPerFragment: 2 }` / `--typewriter --frames-per-fragment 2` for constant render/viewport visibility keyframes in logical flow order. Optional `idColors: true` / `--id-colors` assigns each fragment a distinct ID color while retaining native alpha. These options are consumer operations. Typewriter actions require Blender 4.4+ (tested with 5.0). [Full fragment workflow and limitations](https://github.com/FallingEpiphany/html2layers/blob/main/docs/fragments.md).
+
 Each captured layer becomes one textured mesh. Meshes are parented to the mesh identified by `parentId`; selected roots are children of one `HTML Capture` Empty. This is actual Blender parenting, not merely a flat collection with formatted names. Parent animation affects descendants.
 
 ```text

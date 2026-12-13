@@ -1,5 +1,6 @@
 import { strToU8, zipSync } from "fflate";
 import { blenderAssets } from "./blender-assets.js";
+import { collectFragments, fragmentOptions } from "./fragments.js";
 import { box, CaptureError, domPath, elementsIn, plan, type Plan } from "./plan.js";
 import type {
   ArchiveOptions,
@@ -509,6 +510,7 @@ export async function capture(
   try {
     signal.throwIfAborted();
     options.onProgress?.({ phase: "prepare" });
+    if (fragmentOptions(options)) await until(() => document.fonts.ready, signal);
     p = plan(target, options);
     const root = p.root;
     if (root === document.documentElement || root === document.body || root.closest("canvas"))
@@ -522,6 +524,7 @@ export async function capture(
         "UNSUPPORTED_ROOT",
         "This component's parent cannot preserve DOM move state.",
       );
+    const fragmentAssets = await collectFragments(p, options, signal);
     const nodes = elementsIn(root),
       styles = samples(nodes),
       size = borderSize(root);
@@ -625,7 +628,7 @@ export async function capture(
     restoreStyles(pins, originalLayerStyles);
     const offscreen = canvas.transferControlToOffscreen(),
       ctx = offscreen.getContext("2d") as NativeContext;
-    const assets: Record<string, string> = {};
+    const assets: Record<string, string> = { ...fragmentAssets };
     for (let i = 0; i < images.length; i++) {
       signal.throwIfAborted();
       const layer = p.manifest.layers[i],
@@ -650,6 +653,35 @@ export async function capture(
       const url = await dataURL(blob);
       signal.throwIfAborted();
       assets[layer.texture.file] = url;
+    }
+    for (const fragment of p.manifest.fragments?.items ?? []) {
+      if (!fragment.raster) continue;
+      signal.throwIfAborted();
+      const index = p.manifest.layers.findIndex((l) => l.id === fragment.parentId);
+      const r = fragment.geometry.ownerLocalRect!;
+      const raster = fragment.raster;
+      if (
+        raster.width > 16384 ||
+        raster.height > 16384 ||
+        raster.width * raster.height > 64_000_000
+      )
+        throw new CaptureError("TEXTURE_TOO_LARGE", "Reduce fragment output scale.");
+      offscreen.width = raster.width;
+      offscreen.height = raster.height;
+      ctx.drawElementImage(
+        images[index],
+        r.x,
+        r.y,
+        r.width,
+        r.height,
+        0,
+        0,
+        r.width * raster.pixelsPerCssPixel,
+        r.height * raster.pixelsPerCssPixel,
+        { preserveElementGeometry: true },
+      );
+      const blob = await until(() => offscreen.convertToBlob({ type: "image/png" }), signal);
+      assets[raster.file] = await dataURL(blob);
     }
     result = { manifest: p.manifest, assets };
   } catch (error) {
@@ -705,17 +737,49 @@ export function packageFiles(
   const files: Record<string, Uint8Array> = {
     "layers.json": strToU8(JSON.stringify(result.manifest, null, 2) + "\n"),
   };
-  const expected = new Set(result.manifest.layers.map((l) => l.texture.file));
+  const expected = new Map<string, "png" | "svg">();
+  const declare = (file: string, type: "png" | "svg") => {
+    if (expected.has(file))
+      throw new CaptureError("INVALID_ASSET_PATH", `Duplicate asset path: ${file}`);
+    expected.set(file, type);
+  };
+  for (const layer of result.manifest.layers) declare(layer.texture.file, "png");
+  const fragmentIds = new Set<string>();
+  const layerIds = new Set(result.manifest.layers.map((l) => l.id));
+  for (const [i, fragment] of (result.manifest.fragments?.items ?? []).entries()) {
+    if (
+      !/^fragment-\d+$/.test(fragment.id) ||
+      fragmentIds.has(fragment.id) ||
+      fragment.order !== i ||
+      !layerIds.has(fragment.parentId)
+    )
+      throw new CaptureError(
+        "INVALID_FRAGMENT",
+        "Fragments need unique IDs, existing layer parents and array-order indices.",
+      );
+    fragmentIds.add(fragment.id);
+    if (fragment.vector) declare(fragment.vector.file, "svg");
+    if (fragment.raster) declare(fragment.raster.file, "png");
+  }
   for (const [name, url] of Object.entries(result.assets)) {
-    if (!/^layers\/layer-\d+\.png$/.test(name) || !expected.has(name))
+    if (
+      !/^(layers\/layer-\d+\.png|fragments\/fragment-\d+\.(png|svg))$/.test(name) ||
+      !expected.has(name)
+    )
       throw new CaptureError("INVALID_ASSET_PATH", `Unexpected asset path: ${name}`);
-    if (!url.startsWith("data:image/png;base64,"))
-      throw new CaptureError("INVALID_ASSET", "Layer assets must be PNG data URLs.");
-    files[name] = Uint8Array.from(atob(url.slice(url.indexOf(",") + 1)), (c) => c.charCodeAt(0));
+    if (expected.get(name) === "svg") {
+      if (!name.endsWith(".svg") || !url.startsWith("data:image/svg+xml;charset=utf-8,"))
+        throw new CaptureError("INVALID_ASSET", "Vector fragments must be UTF-8 SVG data URLs.");
+      files[name] = strToU8(decodeURIComponent(url.slice(url.indexOf(",") + 1)));
+    } else {
+      if (!name.endsWith(".png") || !url.startsWith("data:image/png;base64,"))
+        throw new CaptureError("INVALID_ASSET", "Raster assets must be PNG data URLs.");
+      files[name] = Uint8Array.from(atob(url.slice(url.indexOf(",") + 1)), (c) => c.charCodeAt(0));
+    }
     expected.delete(name);
   }
   if (expected.size)
-    throw new CaptureError("MISSING_ASSET", "Some declared layer PNGs are missing.");
+    throw new CaptureError("MISSING_ASSET", "Some declared layer or fragment assets are missing.");
   if (options.blender)
     for (const [name, text] of Object.entries(blenderAssets)) files[name] = strToU8(text);
   return files;
@@ -757,6 +821,7 @@ export async function captureAndDownload(
     schema: result.manifest.schema,
     name,
     layerCount: result.manifest.layers.length,
+    fragmentCount: result.manifest.fragments?.items.length ?? 0,
     bytes: bytes.byteLength,
     blender,
     sourceURL: result.manifest.source.url,

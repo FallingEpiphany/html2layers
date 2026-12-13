@@ -19,6 +19,10 @@ export interface BlenderExportOptions {
   /** Optional PNG preview path. */
   render?: string;
   transparent?: boolean;
+  /** Choose whole layers or their optional native fragment crops. */
+  representation?: "layers" | "fragments";
+  typewriter?: boolean | { startFrame?: number; framesPerFragment?: number };
+  idColors?: boolean;
   overwrite?: boolean;
   timeoutMs?: number;
   signal?: AbortSignal;
@@ -27,6 +31,7 @@ export interface BlenderExportResult {
   sceneFile: string;
   renderFile: string | null;
   layerCount: number;
+  fragmentCount: number;
   rootObject: string;
   parents: Record<string, string | null>;
 }
@@ -74,6 +79,18 @@ export async function exportBlender(
   if (options.render) args.push("--render", resolve(options.render));
   if (options.transparent) args.push("--transparent");
   if (options.overwrite) args.push("--overwrite");
+  if (options.representation) args.push("--representation", options.representation);
+  if (options.idColors) args.push("--id-colors");
+  if (options.typewriter) {
+    const timing = options.typewriter === true ? {} : options.typewriter;
+    args.push(
+      "--typewriter",
+      "--start-frame",
+      String(timing.startFrame ?? 1),
+      "--frames-per-fragment",
+      String(timing.framesPerFragment ?? 2),
+    );
+  }
   await mkdir(dirname(output), { recursive: true });
   try {
     const { stdout } = await promisify(execFile)(options.blenderPath ?? "blender", args, {

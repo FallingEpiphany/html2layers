@@ -15,6 +15,8 @@ capture.zip
 
 The exact TypeScript contract is [`src/types.ts`](https://github.com/FallingEpiphany/html2layers/blob/main/src/types.ts).
 
+With `fragments` enabled, the JSON adds a parallel `fragments.items[]` collection and the ZIP adds `fragments/fragment-*.svg`, plus `.png` only when requested. Whole layers are unchanged. See [grapheme/SVG data, flow ordering and animation paths](fragments.md).
+
 ## Optional Blender delivery ZIP
 
 With `{ blender: true }`, browser export adds three files to the same layer data:

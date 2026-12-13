@@ -1,6 +1,6 @@
 ---
 name: html2layers
-description: Capture and download a live web component directly inside its browser using the versioned html2layers module URL. Export native PNG layers and JSON hierarchy with a portable Blender importer, after any Agent-owned CDP page edits.
+description: Capture and download a live web component directly in its browser using the versioned html2layers module URL. Export native PNG layers, optional ordered grapheme/SVG fragments and JSON hierarchy with Blender support, after Agent-owned CDP page edits.
 ---
 
 # html2layers
@@ -13,7 +13,7 @@ After the Agent's requested page edits have settled, run this in that same docum
 
 ```js
 const h =
-  await import("https://cdn.jsdelivr.net/gh/FallingEpiphany/html2layers@browser-v0.3.0/browser.js");
+  await import("https://cdn.jsdelivr.net/gh/FallingEpiphany/html2layers@browser-v0.4.0/browser.js");
 await h.captureAndDownload("#card", { blender: true });
 ```
 
@@ -72,6 +72,23 @@ LICENSE.html2layers
 
 PNG paths are flat. `layers.json` is structured JSON whose `layers[]` array uses `id`/`parentId` links to express the selected-layer tree. It is not a list of unrelated siblings and is not the complete DOM. Keep one canonical hierarchy; do not add a duplicate nested `children` tree.
 
+## Ordered text and SVG fragments
+
+When the user requests typewriter animation, per-character control or vector icons, enable the parallel detail representation:
+
+```js
+await h.captureAndDownload("#card", {
+  fragments: { text: "grapheme", svg: true, raster: true },
+  blender: true,
+});
+```
+
+`fragments: true` adds SVGs only. `raster: true` additionally exports native owner-crop PNGs, needed by the shipped Blender fragment consumer. Keep whole `layers[]` and parallel `fragments.items[]` together. `fragments/fragment-*.svg` and optional `.png` are declared in the JSON; do not replace the original PNGs or run a compositor first.
+
+Items follow logical DOM text flow, inserting SVG icons at their DOM position. Unicode graphemes keep combining marks and emoji together; whitespace/newlines retain sequence indices without empty meshes. IDs, owner `parentId`, UTF-16 source offsets, original Range geometry and Blender object/visibility/transform paths are explicit. This is logical text order, not CSS paint order or bidi visual order.
+
+SVG text references fonts and clips a shaped line for each grapheme; it is not an outlined or embedded font. Native fragment PNGs are owner crops and may contain backgrounds/overlapping pixels, not extracted glyph mattes. Inspect warnings and select suitable transparent owners. Current fragment export explicitly rejects non-translation transforms, CSS zoom and vertical text; do not silently remove the requested option or substitute screenshots after a failure. See the [API](references/api.md#grapheme-and-svg-fragments).
+
 ## Optional Blender consumer
 
 The shipped schema-2 importer turns the flat JSON's `id`/`parentId` links into actual Blender object parenting. It packs the textures, keeps raw layer metadata, and uses baked PNG alpha once. The Outliner represents selected layers, not the complete DOM; do not invent intermediate groups that were never selected.
@@ -79,6 +96,8 @@ The shipped schema-2 importer turns the flat JSON's `id`/`parentId` links into a
 An Agent with installed Blender may explicitly call the optional Node `exportBlender()` entry, or run the delivered Python helper through its Blender tools. A `.blend` file requires Blender execution; the browser can already finish its ZIP delivery without it. Treat unsupported consumer effects and consumer/render failures separately from successful native capture.
 
 For a delivered ZIP, extract it and run `import_blender.py` in Blender's Text Editor; it defaults to the adjacent `layers.json`. A saved scene has real parent-child objects in the Outliner and embedded textures. These are separate consumer outputs, not extra browser-side capture prerequisites.
+
+For fragment animation, request native fragment PNGs at capture, then call the optional consumer with `representation: "fragments"`, `typewriter: { startFrame: 1, framesPerFragment: 2 }` and optional `idColors: true`. Fragment meshes parent to their whole owner; duplicate whole-owner pixels are hidden. The saved scene includes SVG source and constant `hide_render`/`hide_viewport` actions in array order, and opens at the final frame. `idColors` affects only the consumer, not the page or captured assets. Typewriter actions require Blender 4.4+.
 
 ## Validate and hand off
 

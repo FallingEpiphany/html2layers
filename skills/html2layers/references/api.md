@@ -17,7 +17,7 @@ The browser and optional Node entries support ESM and CommonJS with correspondin
 
 ```js
 const h =
-  await import("https://cdn.jsdelivr.net/gh/FallingEpiphany/html2layers@browser-v0.3.0/browser.js");
+  await import("https://cdn.jsdelivr.net/gh/FallingEpiphany/html2layers@browser-v0.4.0/browser.js");
 await h.captureAndDownload("#card", { blender: true });
 ```
 
@@ -46,7 +46,7 @@ Returns `Promise<CaptureResult>`:
 ```ts
 interface CaptureResult {
   manifest: CaptureManifest;
-  assets: Record<string, string>; // declared layer paths -> PNG data URLs
+  assets: Record<string, string>; // declared layer/fragment paths -> PNG or UTF-8 SVG data URLs
 }
 ```
 
@@ -60,6 +60,7 @@ The root is always selected. Native snapshots and PNG encoding are the capture c
 | `padding`    | `8`                 | Local CSS pixels around each texture, in `[0, 256]`                            |
 | `maxLayers`  | `160`               | Maximum selected boundaries                                                    |
 | `timeoutMs`  | `10000`             | Capture timeout in milliseconds                                                |
+| `fragments`  | `false`             | Optional parallel grapheme/SVG collection; see below                           |
 | `signal`     | absent              | External `AbortSignal`                                                         |
 | `onProgress` | absent              | Callback receiving `{ phase, layerId? }`                                       |
 
@@ -69,9 +70,21 @@ Calls are serialized per module instance. Aborts and failures run capture-owned 
 
 Current per-texture limits are 16,384 pixels on either axis and 64,000,000 pixels total. Select a smaller component or reduce scale if exceeded.
 
+### Grapheme and SVG fragments
+
+`fragments: true` equals `{ text: "grapheme", svg: true, raster: false, maxFragments: 5000 }`. `text: false` skips text; `svg: false` skips inline SVG/SVG images; `raster: true` adds native owner-crop PNGs. The whole layer PNGs remain. `inspect()` still plans only whole layers; collecting resources and detail assets belongs to `capture()`.
+
+`manifest.fragments` has schema `html2layers/fragments/1`, logical DOM text-flow order, Unicode-grapheme segmentation and an `items[]` array. Each item contains `id`, selected-owner `parentId`, zero-based `order`, `kind`, text, DOM/text-node provenance and UTF-16 offsets, original Range/SVG geometry, a declared vector file and optional raster file. Empty/collapsed whitespace remains ordered with `rendered: false` and null assets. SVG icons join the same sequence. No x/y, flex/grid or bidi visual sorting is performed; CSS generated text is excluded.
+
+`animation` records `targetId`, `sequence` and Blender `objectId`, `visibilityPath: "hide_render"`, `viewportPath: "hide_viewport"`, `transformPath: "scale"`. These are consumer targets, not a request to start Blender.
+
+SVG text is a clipped shaped line with font references, not outlined or embedded glyphs. Native PNGs are crops of the original owner snapshot, including any background/effects/overlap in the crop, not recovered glyph alpha masks. SVG icons carry local document definitions, with namespaced IDs; unreadable/external dependencies and `foreignObject` report explicit errors. Current fragment geometry requires horizontal text and a translation-only context; other transforms, zoom or vertical text fail instead of fitting coordinates or silently dropping the option.
+
+The delivery receipt adds `fragmentCount`, counting all flow entries (including whitespace). The Blender result counts only created fragment objects. [Full format and consumer examples](https://github.com/FallingEpiphany/html2layers/blob/main/docs/fragments.md).
+
 ### `packageFiles(result, options?)`
 
-Returns a map of file paths to `Uint8Array`, containing `layers.json` and all declared layer PNGs. It validates schema 2, allowed declared asset paths, PNG data-URL prefixes and missing assets. It does not run a renderer or semantic fidelity check. `{ blender: true }` additionally includes the three portable Blender support files.
+Returns a map of file paths to `Uint8Array`, containing `layers.json` and all declared layer/fragment PNGs and SVGs. It validates schema 2, fragment IDs/parents/order, allowed declared asset paths, data-URL types and missing assets. It does not run a renderer or semantic fidelity check. `{ blender: true }` additionally includes the three portable Blender support files.
 
 ### `archive(result, options?)` / `download(result, name?, options?)`
 
@@ -81,7 +94,7 @@ Returns a map of file paths to `Uint8Array`, containing `layers.json` and all de
 
 `browserSource()` returns the global bundle's source text. The Agent transports it through its own browser tool.
 
-`saveCapture()` writes `layers.json`, declared PNGs and `capture.zip`, then returns the resolved output directory. Use a fresh directory; existing unrelated/stale files are not removed. It accepts only schema 2 and performs no capture, browser connection or composition.
+`saveCapture()` writes `layers.json`, declared PNGs/SVGs and `capture.zip`, then returns the resolved output directory. Use a fresh directory; existing unrelated/stale files are not removed. It accepts only schema 2 and performs no capture, browser connection or composition.
 
 ## Optional Node Blender entry
 
@@ -98,6 +111,8 @@ const {
 `exportBlender(input, options?)` explicitly starts an installed Blender. Input may be a capture directory, manifest or ZIP. Options are `blenderPath` (default PATH command `blender`), `output` (default `scene.blend` beside the input), `view` (`front` or `isometric`), `pixelsPerUnit` (100), `layerGap` (0.001 Blender units per DOM order), optional PNG `render` path, `transparent`, `overwrite` (false), `timeoutMs` (120000) and `signal`.
 
 It returns scene/render paths, layer count, root object name and observed parent IDs. Images are packed, parent links become actual object parenting, and the full manifest is retained. Existing outputs reject unless overwrite is explicit. `blenderScriptPath()` returns the packaged importer path for direct Blender use.
+
+Additional options: `representation: "layers" | "fragments"` (default layers), `typewriter: true | { startFrame?, framesPerFragment? }` (defaults 1/2), and `idColors: true`. Fragment mode requires native fragment PNGs. Whole owners with fragments are retained as hidden parents rather than rendered twice. Typewriter actions require fragment mode and Blender 4.4+; they keyframe render and viewport visibility with constant interpolation. SVG source/JSON remain on each fragment object; meshes use native crops, not font outlining. The result adds `fragmentCount` for actual rendered objects.
 
 The consumer supports planar affine geometry; unsupported perspective/non-planar cases reject. Ancestor group effects, backdrop composition and general CSS paint-order replay are outside this consumer. Capture itself does not compute consumer matrices or wait for this operation.
 

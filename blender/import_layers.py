@@ -6,6 +6,7 @@ Run this script in Blender, or use --python import_layers.py -- layers.json --ou
 """
 
 import argparse
+import colorsys
 from contextlib import contextmanager
 import json
 import math
@@ -46,7 +47,9 @@ def set_enum(owner, property_name, value):
 
 def asset_name(layer):
     name = layer["texture"]["file"]
-    if not isinstance(name, str) or not re.fullmatch(r"layers/layer-\d+\.png", name):
+    if not isinstance(name, str) or not re.fullmatch(
+        r"(?:layers/layer-\d+|fragments/fragment-\d+)\.png", name
+    ):
         raise ValueError(f"Invalid declared PNG path: {name!r}")
     return name
 
@@ -68,6 +71,11 @@ def capture_files(source):
                 destination = folder / name
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 destination.write_bytes(archive.read(name))
+            for fragment in validate_fragments(data):
+                for name in fragment_files(fragment):
+                    destination = folder / name
+                    destination.parent.mkdir(parents=True, exist_ok=True)
+                    destination.write_bytes(archive.read(name))
             yield data, folder
     else:
         data = json.loads(source.read_text(encoding="utf-8-sig"))
@@ -106,6 +114,56 @@ def validate_tree(data):
     for identifier in layers:
         visit(identifier)
     return layers
+
+
+def fragment_files(fragment):
+    paths = []
+    for key, extension in (("vector", "svg"), ("raster", "png")):
+        asset = fragment.get(key)
+        if asset:
+            name = asset.get("file")
+            if not isinstance(name, str) or not re.fullmatch(
+                r"fragments/fragment-\d+\." + extension, name
+            ):
+                raise ValueError(f"Invalid fragment asset path: {name!r}")
+            paths.append(name)
+    return paths
+
+
+def validate_fragments(data, require_rasters=False):
+    collection = data.get("fragments")
+    if collection is None:
+        if require_rasters:
+            raise ValueError(
+                "Capture with fragments: {raster: true} before choosing fragments"
+            )
+        return []
+    if collection.get("schema") != "html2layers/fragments/1" or not isinstance(
+        collection.get("items"), list
+    ):
+        raise ValueError("Unsupported fragment collection")
+    ids = {layer["id"] for layer in data["layers"]}
+    parents = set(ids)
+    for index, fragment in enumerate(collection["items"]):
+        identifier = fragment.get("id")
+        if (
+            not isinstance(identifier, str)
+            or not re.fullmatch(r"fragment-\d+", identifier)
+            or identifier in ids
+        ):
+            raise ValueError("Fragment IDs must be unique")
+        ids.add(identifier)
+        if fragment.get("order") != index or fragment.get("parentId") not in parents:
+            raise ValueError("Fragment order/parent does not match logical flow")
+        fragment_files(fragment)
+        if require_rasters and fragment.get("rendered"):
+            if not fragment.get("raster") or not fragment.get("geometry", {}).get(
+                "ownerLocalRect"
+            ):
+                raise ValueError(
+                    "The Blender fragment consumer requires native raster crops; request fragments: {raster: true}"
+                )
+    return collection["items"]
 
 
 def angle(value):
@@ -218,7 +276,7 @@ def placement(layer, pixels_per_unit, layer_gap):
     )
 
 
-def texture_material(identifier, image):
+def texture_material(identifier, image, tint=None):
     material = bpy.data.materials.new(identifier + " - native RGBA")
     material.use_nodes = True
     nodes, links = material.node_tree.nodes, material.node_tree.links
@@ -230,7 +288,10 @@ def texture_material(identifier, image):
     texture = nodes.new("ShaderNodeTexImage")
     texture.image = image
     set_enum(texture, "extension", "CLIP")
-    links.new(texture.outputs["Color"], emission.inputs["Color"])
+    if tint is None:
+        links.new(texture.outputs["Color"], emission.inputs["Color"])
+    else:
+        emission.inputs["Color"].default_value = (*tint, 1)
     links.new(texture.outputs["Alpha"], mix.inputs[0])
     links.new(transparent.outputs[0], mix.inputs[1])
     links.new(emission.outputs[0], mix.inputs[2])
@@ -238,7 +299,7 @@ def texture_material(identifier, image):
     return material
 
 
-def layer_object(collection, layer, folder, pixels_per_unit):
+def layer_object(collection, layer, folder, pixels_per_unit, tint=None):
     texture = layer["texture"]
     path = (folder / asset_name(layer)).resolve()
     if not path.is_relative_to(folder.resolve()):
@@ -275,11 +336,90 @@ def layer_object(collection, layer, folder, pixels_per_unit):
         uv.data[index].uv = coordinate
     obj = bpy.data.objects.new(layer["id"] + " | " + layer["name"], mesh)
     collection.objects.link(obj)
-    obj.data.materials.append(texture_material(layer["id"], image))
+    obj.data.materials.append(texture_material(layer["id"], image, tint))
     obj["html2layers_id"] = layer["id"]
     obj["html2layers_parent_id"] = layer["parentId"] or ""
     obj["html2layers_layer_json"] = json.dumps(layer, ensure_ascii=False)
     return obj
+
+
+def fragment_color(order):
+    rgb = colorsys.hsv_to_rgb((order * 0.618033988749895) % 1, 0.62, 0.98)
+    return tuple(
+        v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4 for v in rgb
+    )
+
+
+def fragment_objects(
+    scene, collection, data, folder, owners, pixels_per_unit, id_colors
+):
+    objects = {}
+    for fragment in validate_fragments(data, require_rasters=True):
+        if not fragment["rendered"]:
+            continue
+        raster = fragment["raster"]
+        pseudo = {
+            "id": fragment["id"],
+            "parentId": fragment["parentId"],
+            "name": fragment.get("text") or "SVG",
+            "texture": {**raster, "origin": {"x": 0, "y": 0}},
+        }
+        tint = fragment_color(fragment["order"]) if id_colors else None
+        obj = layer_object(collection, pseudo, folder, pixels_per_unit, tint)
+        owner = owners[fragment["parentId"]]
+        obj.parent = owner
+        local = fragment["geometry"]["ownerLocalRect"]
+        obj.matrix_parent_inverse = Matrix.Translation(
+            (
+                number(local["x"]) / pixels_per_unit,
+                -number(local["y"]) / pixels_per_unit,
+                0.00001,
+            )
+        )
+        obj.matrix_basis = Matrix.Identity(4)
+        obj["html2layers_fragment_json"] = json.dumps(fragment, ensure_ascii=False)
+        obj["html2layers_flow_order"] = fragment["order"]
+        obj["html2layers_svg_file"] = fragment["vector"]["file"]
+        # Keep SVG source portable inside the saved scene, without claiming it is outlined geometry.
+        svg_path = (folder / fragment["vector"]["file"]).resolve()
+        if not svg_path.is_relative_to(folder.resolve()):
+            raise ValueError("SVG path escaped the capture directory")
+        obj["html2layers_svg_source"] = svg_path.read_text(encoding="utf-8")
+        objects[fragment["id"]] = obj
+        # Whole and fragment representations are alternatives, never overlaid twice.
+        owner.hide_render = True
+        owner.hide_set(True, view_layer=scene.view_layers[0])
+    return objects
+
+
+def typewriter_action(scene, fragments, objects, start_frame, frames_per_fragment):
+    if (
+        not isinstance(start_frame, int)
+        or start_frame < 1
+        or not isinstance(frames_per_fragment, int)
+        or frames_per_fragment < 1
+    ):
+        raise ValueError("Typewriter frame values must be positive integers")
+    scene.frame_start = 1
+    scene.frame_end = start_frame + max(1, len(fragments)) * frames_per_fragment
+    for fragment in fragments:
+        obj = objects.get(fragment["id"])
+        if obj is None:
+            continue
+        frame = start_frame + fragment["order"] * frames_per_fragment
+        for path in ("hide_render", "hide_viewport"):
+            setattr(obj, path, True)
+            obj.keyframe_insert(data_path=path, frame=frame - 1)
+            setattr(obj, path, False)
+            obj.keyframe_insert(data_path=path, frame=frame)
+            action = obj.animation_data.action
+            action.name = fragment["id"] + " | typewriter"
+            curve = action.fcurve_ensure_for_datablock(obj, path)
+            for point in curve.keyframe_points:
+                set_enum(point, "interpolation", "CONSTANT")
+        obj["html2layers_reveal_frame"] = frame
+        obj["html2layers_animation_path"] = "hide_render"
+    scene.frame_set(scene.frame_end)
 
 
 def frame_camera(scene, collection, objects, view):
@@ -352,12 +492,27 @@ def configure_render(scene, data, transparent):
 
 
 def import_capture(
-    source, pixels_per_unit=100, layer_gap=0.001, view="front", transparent=False
+    source,
+    pixels_per_unit=100,
+    layer_gap=0.001,
+    view="front",
+    transparent=False,
+    representation="layers",
+    typewriter=False,
+    start_frame=1,
+    frames_per_fragment=2,
+    id_colors=False,
 ):
     if number(pixels_per_unit) <= 0 or number(layer_gap) < 0:
         raise ValueError("pixels-per-unit must be positive and layer-gap nonnegative")
     with capture_files(source) as (data, folder):
         layers = validate_tree(data)
+        if representation not in ("layers", "fragments"):
+            raise ValueError("representation must be layers or fragments")
+        if typewriter and representation != "fragments":
+            raise ValueError("Typewriter animation requires representation=fragments")
+        if representation == "fragments":
+            validate_fragments(data, require_rasters=True)
         placements = {
             identifier: placement(layer, pixels_per_unit, layer_gap)
             for identifier, layer in layers.items()
@@ -380,6 +535,19 @@ def import_capture(
             # Preserve affine placement, including shear, and give animation offsets an identity baseline.
             obj.matrix_parent_inverse = parent_world.inverted() @ placements[identifier]
             obj.matrix_basis = Matrix.Identity(4)
+        if representation == "fragments":
+            detail = fragment_objects(
+                scene, collection, data, folder, objects, pixels_per_unit, id_colors
+            )
+            objects.update(detail)
+            if typewriter:
+                typewriter_action(
+                    scene,
+                    data["fragments"]["items"],
+                    detail,
+                    start_frame,
+                    frames_per_fragment,
+                )
         scene.view_layers[0].update()
         configure_render(scene, data, transparent)
         frame_camera(scene, stage, objects.values(), view)
@@ -387,6 +555,7 @@ def import_capture(
         manifest.write(json.dumps(data, ensure_ascii=False, indent=2))
         scene["html2layers_manifest_text"] = manifest.name
         scene["html2layers_schema"] = data["schema"]
+        scene["html2layers_representation"] = representation
         scene["html2layers_note"] = (
             "Native PNG alpha is used once. Parent links preserve selected-layer hierarchy. Ancestor opacity/clipping and external backdrop effects remain metadata; this is not a CSS compositor."
         )
@@ -416,6 +585,13 @@ def main():
     parser.add_argument("--layer-gap", type=float, default=0.001)
     parser.add_argument("--transparent", action="store_true")
     parser.add_argument("--overwrite", action="store_true")
+    parser.add_argument(
+        "--representation", choices=("layers", "fragments"), default="layers"
+    )
+    parser.add_argument("--typewriter", action="store_true")
+    parser.add_argument("--start-frame", type=int, default=1)
+    parser.add_argument("--frames-per-fragment", type=int, default=2)
+    parser.add_argument("--id-colors", action="store_true")
     args = parser.parse_args(
         sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
     )
@@ -429,7 +605,16 @@ def main():
                 )
             destination.parent.mkdir(parents=True, exist_ok=True)
     scene, root, objects = import_capture(
-        args.input, args.pixels_per_unit, args.layer_gap, args.view, args.transparent
+        args.input,
+        args.pixels_per_unit,
+        args.layer_gap,
+        args.view,
+        args.transparent,
+        args.representation,
+        args.typewriter,
+        args.start_frame,
+        args.frames_per_fragment,
+        args.id_colors,
     )
     if render:
         scene.render.filepath = str(render)
@@ -452,7 +637,12 @@ def main():
     result = {
         "sceneFile": str(output) if output else None,
         "renderFile": str(render) if render else None,
-        "layerCount": len(objects),
+        "layerCount": sum(
+            "html2layers_fragment_json" not in obj for obj in objects.values()
+        ),
+        "fragmentCount": sum(
+            "html2layers_fragment_json" in obj for obj in objects.values()
+        ),
         "rootObject": root.name,
         "parents": {
             identifier: obj.parent.get("html2layers_id")

@@ -3,6 +3,15 @@ export interface LayerSpec {
   selector: string;
   name?: string;
 }
+export interface FragmentOptions {
+  /** Unicode graphemes in logical DOM text flow, including whitespace. */
+  text?: "grapheme" | false;
+  /** Export inline SVGs and SVG images as whole vector fragments. */
+  svg?: boolean;
+  /** Also crop PNGs from the native owner snapshots. Default false. */
+  raster?: boolean;
+  maxFragments?: number;
+}
 export interface CaptureOptions {
   /** Only boundary selection: composite stops at the outermost effect group. */
   mode?: CaptureMode;
@@ -11,11 +20,66 @@ export interface CaptureOptions {
   padding?: number;
   maxLayers?: number;
   timeoutMs?: number;
+  /** Parallel detail representation; does not change whole-layer selection. */
+  fragments?: boolean | FragmentOptions;
   signal?: AbortSignal;
   onProgress?: (event: {
     phase: "prepare" | "resources" | "attach" | "paint" | "snapshot" | "restore" | "encode";
     layerId?: string;
   }) => void;
+}
+export interface Fragment {
+  id: string;
+  parentId: string;
+  order: number;
+  kind: "text" | "svg";
+  text: string | null;
+  source: {
+    domPath: string;
+    textNodeIndex: number | null;
+    /** UTF-16 offsets, while items themselves are Unicode graphemes. */
+    start: number | null;
+    end: number | null;
+  };
+  geometry: {
+    viewportRect: Rect;
+    relativeRect: Rect;
+    /** Only present for a verified axis-aligned, untransformed owner context. */
+    ownerLocalRect: Rect | null;
+  };
+  vector: {
+    file: string;
+    width: number;
+    height: number;
+    representation: "clipped-shaped-line" | "svg";
+    fonts: "referenced" | "not-applicable";
+  } | null;
+  /** Empty/collapsed whitespace remains in flow without a rendered asset. */
+  rendered: boolean;
+  raster: {
+    file: string;
+    width: number;
+    height: number;
+    pixelsPerCssPixel: number;
+    treatment: "native-owner-crop";
+  } | null;
+  /** Consumer targets, not an instruction to run Blender during capture. */
+  animation: {
+    targetId: string;
+    sequence: number;
+    blender: {
+      objectId: string;
+      visibilityPath: "hide_render";
+      viewportPath: "hide_viewport";
+      transformPath: "scale";
+    };
+  };
+}
+export interface FragmentCollection {
+  schema: "html2layers/fragments/1";
+  order: "logical-dom-text-flow-not-visual-order";
+  segmentation: "unicode-grapheme";
+  items: Fragment[];
 }
 export interface Rect {
   x: number;
@@ -124,6 +188,8 @@ export interface CaptureManifest {
   mode: CaptureMode;
   engine: "native";
   layers: Layer[];
+  /** Parallel representation: never draw it over its original whole-layer pixels. */
+  fragments?: FragmentCollection;
   intervention: {
     method: "state-preserving-original-dom";
     restored: boolean;
@@ -151,6 +217,7 @@ export interface DeliveryReceipt {
   schema: "html2layers/2";
   name: string;
   layerCount: number;
+  fragmentCount: number;
   bytes: number;
   blender: boolean;
   sourceURL: string;

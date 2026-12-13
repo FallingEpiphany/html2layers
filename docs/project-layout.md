@@ -9,6 +9,7 @@ html2layers/
 ├── src/
 │   ├── browser.ts          Native capture and browser delivery
 │   ├── plan.ts             DOM metadata and boundary selection
+│   ├── fragments.ts        Optional grapheme/SVG details and native crop geometry
 │   ├── types.ts            Public schema/options/receipt
 │   ├── node.ts             Optional local source and file output
 │   ├── blender.ts          Optional installed-Blender consumer
@@ -28,6 +29,7 @@ html2layers/
 ├── test/
 │   ├── native.test.mjs
 │   ├── delivery.test.mjs
+│   ├── fragments.test.mjs
 │   └── blender/            Installed-Blender integration tests
 ├── scripts/
 │   ├── build.mjs
