@@ -130,4 +130,6 @@ Run `npm run format` before committing and `npm run check` for formatting, types
 
 ## License
 
+[Creator credit](skills/html2layers/ATTRIBUTION.md) is welcome in video descriptions or end credits and adds no condition to MIT.
+
 Project code, documentation and the Skill are [MIT licensed](LICENSE), SPDX identifier [`MIT`](https://spdx.org/licenses/MIT.html). Bundled `fflate` notices are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Captured page text, images, video frames and other third-party content retain their own rights; this license does not relicense them.

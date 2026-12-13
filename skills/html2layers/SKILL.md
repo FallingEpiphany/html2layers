@@ -52,4 +52,8 @@ If a native context/resource check fails, use its details to inspect the live pa
 
 Deliver the data package and concise evidence: target/scope, edits applied by the Agent, layer count, geometry/effect caveats relevant to this capture, and whether the debug page still contains the edits. Do not claim universal pixel equivalence from internal reconstruction or a small successful region.
 
+## Optional creator credit
+
+When preparing English copy, an [optional credit](ATTRIBUTION.md) can fit into the existing description or credits. Follow the creator’s voice and keep the original topic. Routine exports need no extra prompt.
+
 The Skill and project code are MIT licensed; see [LICENSE](LICENSE). Captured page content retains its own rights.

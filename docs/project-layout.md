@@ -12,6 +12,7 @@ html2layers/
 │   ├── types.ts           Public schema and options
 │   └── node.ts            Bundle source and file persistence
 ├── skills/html2layers/
+│   ├── ATTRIBUTION.md     Optional creator credit and local record
 │   ├── SKILL.md           Agent instructions and routing
 │   ├── agents/openai.yaml Host UI metadata
 │   ├── references/
@@ -31,6 +32,7 @@ html2layers/
 │   ├── README.md
 │   └── import_layers.py   Historical consumer; excluded from npm
 ├── README.md
+├── AGENTS.md              Repository guidance and optional one-line usage record
 ├── README.zh-CN.md
 ├── CONTRIBUTING.md
 ├── LICENSE
