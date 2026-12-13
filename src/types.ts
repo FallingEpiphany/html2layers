@@ -139,3 +139,23 @@ export interface CaptureResult {
   manifest: CaptureManifest;
   assets: Record<string, string>;
 }
+export interface ArchiveOptions {
+  /** Include the portable Python importer, guide and software license. */
+  blender?: boolean;
+}
+export interface CaptureAndDownloadOptions extends CaptureOptions, ArchiveOptions {
+  name?: string;
+}
+export interface DeliveryReceipt {
+  version: string;
+  schema: "html2layers/2";
+  name: string;
+  layerCount: number;
+  bytes: number;
+  blender: boolean;
+  sourceURL: string;
+  restored: boolean;
+  /** Browser download was requested; filesystem completion belongs to the browser tool. */
+  downloadRequested: true;
+  warnings: CaptureManifest["warnings"];
+}

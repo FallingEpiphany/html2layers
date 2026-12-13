@@ -1,8 +1,19 @@
 import { strToU8, zipSync } from "fflate";
+import { blenderAssets } from "./blender-assets.js";
 import { box, CaptureError, domPath, elementsIn, plan, type Plan } from "./plan.js";
-import type { CaptureManifest, CaptureOptions, CaptureResult, Size } from "./types.js";
+import type {
+  ArchiveOptions,
+  CaptureAndDownloadOptions,
+  CaptureManifest,
+  CaptureOptions,
+  CaptureResult,
+  DeliveryReceipt,
+  Size,
+} from "./types.js";
 export { CaptureError } from "./plan.js";
 export type * from "./types.js";
+declare const __HTML2LAYERS_VERSION__: string;
+export const version = __HTML2LAYERS_VERSION__;
 
 interface ElementImage {
   close(): void;
@@ -682,7 +693,10 @@ export async function capture(
   return result!;
 }
 
-export function packageFiles(result: CaptureResult): Record<string, Uint8Array> {
+export function packageFiles(
+  result: CaptureResult,
+  options: ArchiveOptions = {},
+): Record<string, Uint8Array> {
   if (result.manifest.schema !== "html2layers/2")
     throw new CaptureError(
       "UNSUPPORTED_SCHEMA",
@@ -702,18 +716,52 @@ export function packageFiles(result: CaptureResult): Record<string, Uint8Array> 
   }
   if (expected.size)
     throw new CaptureError("MISSING_ASSET", "Some declared layer PNGs are missing.");
+  if (options.blender)
+    for (const [name, text] of Object.entries(blenderAssets)) files[name] = strToU8(text);
   return files;
 }
-export function archive(result: CaptureResult): Uint8Array {
-  return zipSync(packageFiles(result), { level: 1 });
+export function archive(result: CaptureResult, options: ArchiveOptions = {}): Uint8Array {
+  return zipSync(packageFiles(result, options), { level: 1 });
 }
-export function download(result: CaptureResult, name = "html2layers.zip"): void {
-  const url = URL.createObjectURL(
-      new Blob([archive(result) as BlobPart], { type: "application/zip" }),
-    ),
+function downloadBytes(bytes: Uint8Array, name: string): void {
+  const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: "application/zip" })),
     a = document.createElement("a");
   a.href = url;
   a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+export function download(
+  result: CaptureResult,
+  name = "html2layers.zip",
+  options: ArchiveOptions = {},
+): void {
+  downloadBytes(archive(result, options), name);
+}
+
+/** Browser-first capture and delivery; returns a small receipt instead of base64 image data. */
+export async function captureAndDownload(
+  target: string | Element,
+  options: CaptureAndDownloadOptions = {},
+): Promise<DeliveryReceipt> {
+  const {
+    name = options.blender ? "layers-blender.zip" : "layers.zip",
+    blender = false,
+    ...captureOptions
+  } = options;
+  const result = await capture(target, captureOptions);
+  const bytes = archive(result, { blender });
+  downloadBytes(bytes, name);
+  return {
+    version,
+    schema: result.manifest.schema,
+    name,
+    layerCount: result.manifest.layers.length,
+    bytes: bytes.byteLength,
+    blender,
+    sourceURL: result.manifest.source.url,
+    restored: result.manifest.intervention.restored,
+    downloadRequested: true,
+    warnings: result.manifest.warnings,
+  };
 }

@@ -80,7 +80,8 @@
     document.querySelector("#capture").onclick = async () => {
       const status = document.querySelector("#status");
       try {
-        const result = await HTML2Layers.capture("#card", {
+        const result = await HTML2Layers.captureAndDownload("#card", {
+          blender: true,
           mode: document.querySelector("#mode").value,
           layers: [
             { selector: ".avatar" },
@@ -91,17 +92,7 @@
           ],
           scale: devicePixelRatio,
         });
-        status.textContent = JSON.stringify(
-          {
-            layers: result.manifest.layers.length,
-            schema: result.manifest.schema,
-            restored: result.manifest.intervention.restored,
-            warnings: result.manifest.warnings,
-          },
-          null,
-          2,
-        );
-        HTML2Layers.download(result);
+        status.textContent = JSON.stringify(result, null, 2);
       } catch (error) {
         status.textContent = error.code + ": " + error.message;
       }

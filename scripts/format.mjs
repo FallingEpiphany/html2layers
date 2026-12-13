@@ -6,10 +6,10 @@ for (const [command, args] of [
     [
       "node_modules/prettier/bin/prettier.cjs",
       check ? "--check" : "--write",
-      "**/*.{ts,mjs,json,md,html,yml,yaml}",
+      "**/*.{ts,mjs,cjs,json,md,html,yml,yaml}",
     ],
   ],
-  ["python", ["-m", "black", ...(check ? ["--check"] : []), "legacy"]],
+  ["python", ["-m", "black", ...(check ? ["--check"] : []), "blender", "legacy", "test/blender"]],
 ]) {
   const result = spawnSync(command, args, { stdio: "inherit" });
   if (result.error) throw result.error;

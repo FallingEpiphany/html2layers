@@ -29,13 +29,27 @@ Drawable boundaries themselves isolate paint and affect containing blocks. The s
 
 Cancellation and failure use the capture-owned cleanup path. Calls are serialized per library instance; reinjection during capture is not a supported parallel-capture mechanism.
 
+## Browser-first delivery
+
+The Agent can import the self-contained versioned browser module directly by URL and call `captureAndDownload()`. This captures and requests a browser ZIP download, returning a small receipt rather than transporting all PNG data through the Agent. Browser support and document network/CSP policy still apply; the library does not change them.
+
+Fixed browser artifacts are published under an immutable `browser-v<version>` GitHub tag. The development publisher changes neither the main source tree nor page state. npm installation, `require()` and `browserSource()` remain optional Node integrations rather than browser prerequisites.
+
 ## Export-owned data
 
 `capture()` returns a manifest and PNG data URLs. Browser packaging/download is separate. `src/node.ts` provides bundle source and writes an already captured result to disk. Neither output path connects to CDP or opens a browser.
 
-The ZIP contains only declared layer PNGs and `layers.json`. Agent edit notes, independent verification images, renderings and `.blend` files are separate artifacts. They are not prerequisites for returning a capture result.
+The default data ZIP contains declared PNGs and `layers.json`. With `blender: true`, export also includes a portable importer, guide and software license. Those are delivery assets, not a Blender execution. Agent notes, renderings and `.blend` files remain separate artifacts and are not capture prerequisites.
 
 Current writers accept `html2layers/2`. The historical schema-1 Blender consumer is in the [source repository's `legacy/` directory](https://github.com/FallingEpiphany/html2layers/tree/main/legacy/blender-schema-1) and is excluded from npm. See [data-format.md](data-format.md).
+
+## Shipped Blender consumer
+
+`src/blender.ts` and `blender/import_layers.py` form a separate optional consumer. They accept the captured data, rebuild actual Blender object parenting from `parentId`, preserve native alpha, pack images and save only the exported scene/dependencies. They do not control or recapture a browser.
+
+The normalized layer array remains the one hierarchy representation. PNG file layout is flat; Blender parenting materializes its ID relationships. Selected layer hierarchy can be shallow even when the original DOM has many intermediate nodes.
+
+The consumer calculates recorded planar affine placement from DOM geometry and local texture dimensions. This does not add matrix baking to capture. It rejects unsupported perspective/non-planar cases; ancestor group opacity, clipping and backdrop composition remain metadata. See [Blender guide](../blender/README.md).
 
 ## Consumer-owned rendering
 

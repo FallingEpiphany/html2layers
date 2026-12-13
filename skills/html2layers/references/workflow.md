@@ -31,64 +31,57 @@ Wait for any resources affected by the edits, `document.fonts.ready` when releva
 
 Record enough to distinguish capture-owned changes from the Agent's work: the original target object, parent/sibling placement, modified text/attributes of interest, and edited geometry. Avoid treating a full `outerHTML` equality check as a reliable dynamic-page invariant when counters or media controls can legitimately update.
 
-## 4. Inject the generic library
+## 4. Load the browser module by URL
 
-For a packaged global bundle, obtain its text in Node:
+Prefer direct URL import in the selected live document. The versioned ESM bundle is self-contained and cached by the browser; no Node installation or source transfer is needed.
 
 ```js
-import { browserSource } from "@fallingepiphany/html2layers/node";
-const source = await browserSource();
+const h =
+  await import("https://cdn.jsdelivr.net/gh/FallingEpiphany/html2layers@browser-v0.3.0/browser.js");
 ```
 
-Transport `source` using the Agent's available CDP evaluation tool into the same selected document. No connection helper is supplied by html2layers. Reuse the loaded instance for serial captures.
+Check native capabilities when diagnosing an unsupported document. Network/CORS/CSP policy must allow this URL; the library does not change that policy or choose another renderer. Do not replace the module with a different version while a capture is active.
 
-In that document:
+## 5. Capture and deliver in one call
 
-```js
-const support = HTML2Layers.capabilities();
-if (!support.native || !support.statePreservingMove) {
-  throw new Error("Required native APIs are unavailable in this document");
-}
-```
-
-Do not install a different rendering path if this check fails. A browser configured for development testing does not establish support in the user's current tab.
-
-## 5. Inspect and capture
-
-The following `#card` is a caller-selected example, not a package-owned selector:
+The selector is chosen by the Agent from the current document:
 
 ```js
-const target = document.querySelector("#card");
-const proposed = HTML2Layers.inspect(target, { mode: "independent" });
-const result = await HTML2Layers.capture(target, {
-  mode: "independent",
-  scale: devicePixelRatio,
-  padding: 8,
+const receipt = await h.captureAndDownload("#card", {
+  blender: true,
+  name: "component.zip",
 });
 ```
 
-Use explicit layer selectors when the requested boundaries are known. The root is always included. `inspect()` has no PNGs and leaves native texture measurements unset; it is not evidence that capture succeeded.
+The browser receives the native PNG/JSON ZIP with a portable Blender importer, guide and software license. This needs no Blender executable. The Agent receives only a small receipt with version, layer count, bytes, restoration status, warnings and a download-request flag. It does not need to carry all base64 images between execution environments.
 
-Native capture temporarily borrows the original DOM. It may pin a changed used dimension, request an image at the same URL with anonymous CORS, or clear a selected own transform during local sampling. These recorded interventions are the library's work. They are separate from the Agent's content edits.
+Read the browser tool's download event/result to obtain the actual saved attachment. `downloadRequested: true` reports initiation, not guaranteed filesystem completion.
 
-## 6. Retrieve and save data
+## 6. Advanced data access and optional consumers
 
-Transport the returned JSON-compatible `result` through the Agent's evaluation tool. For larger results, use that tool's supported file-result mechanism instead of putting base64 assets into a chat message.
-
-Browser output:
+Use lower-level functions when their results are actually needed:
 
 ```js
-HTML2Layers.download(result, "layers.zip");
+const target = document.querySelector("#card");
+const proposed = h.inspect(target, { mode: "independent" });
+const result = await h.capture(target, { scale: devicePixelRatio, padding: 8 });
+h.download(result, "layers.zip", { blender: true });
 ```
 
-Or, after receiving the result in Node:
+`inspect()` leaves PNG/native-size fields unset and is not a capture-success check. Select the component that owns its clip, and add existing intermediate containers to explicit selectors when the exported hierarchy needs deeper groups.
+
+The default data archive contains PNGs and `layers.json`; `{ blender: true }` additionally includes `import_blender.py`, `BLENDER.md` and `LICENSE.html2layers`. Extract it and run the helper in Blender. Real object parenting follows `id`/`parentId` links, and textures are packed when saving a `.blend`.
+
+Optional Node integrations remain available for local/offline tools:
 
 ```js
-import { saveCapture } from "@fallingepiphany/html2layers/node";
-await saveCapture(result, "./new-capture-output");
+const { browserSource, saveCapture } = require("@fallingepiphany/html2layers/node");
+const { exportBlender } = require("@fallingepiphany/html2layers/blender");
 ```
 
-Use a new directory: the writer validates declared asset paths but does not remove old files from a reused destination. The core ZIP contains `layers.json` and `layers/*.png`. Agent edit logs and consumer renders can be adjacent files.
+`browserSource()` returns the global bundle for a caller that chooses local injection; this is not required by the browser-first path. `saveCapture()` writes an already captured result. `exportBlender()` explicitly starts an installed Blender for a directory, manifest or ZIP. Ordinary browsers do not provide Node `require()`.
+
+Use a new local output directory if writing files. Keep Agent edit notes and consumer scenes/previews adjacent rather than inventing a second hierarchy representation inside the manifest.
 
 ## 7. Check and hand off
 

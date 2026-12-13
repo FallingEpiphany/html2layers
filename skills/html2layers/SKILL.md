@@ -25,11 +25,21 @@ Read [references/workflow.md](references/workflow.md) when editing, injecting, t
 
 ## Capture the current DOM
 
-Use the package's browser ESM entry, or get `browserSource()` from its Node entry and transport that source through the Agent's existing evaluation tool. The global bundle exposes `HTML2Layers`. Injection is transport; the library does not open a browser or connect to CDP.
+Prefer the self-contained versioned browser module URL. In the target document, load it once with `await import()` and call `captureAndDownload()` for direct browser delivery:
+
+```js
+const h =
+  await import("https://cdn.jsdelivr.net/gh/FallingEpiphany/html2layers@browser-v0.3.0/browser.js");
+await h.captureAndDownload("#card", { blender: true });
+```
+
+`#card` is a caller-selected example. Keep the real target selection in the current Agent task. The module is cached by the browser; reuse it for serial captures. This path needs no Node installation or source transfer. If network/CSP rules block the URL, report that constraint; the library does not change security policy.
+
+Node `require()`/ESM, `browserSource()` and local injection remain optional integrations when the environment calls for them. Ordinary browsers do not resolve npm package names or provide `require`. Neither runtime entry opens a browser or connects to CDP.
 
 Check `capabilities()` in this document. Native HTML-in-Canvas, OffscreenCanvas drawing and state-preserving moves are required. If unavailable, report the capability gap. Do not substitute screenshots, Playwright rendering, DOM clones, frozen styles or another renderer.
 
-Read [references/api.md](references/api.md) for actual functions, options and errors. Call `inspect()` if boundary/metadata review helps, then `capture()` serially. Do not reinject another instance to bypass capture ownership.
+Read [references/api.md](references/api.md) for actual functions, options and errors. Use the one-call delivery path for routine captures; use `inspect()` / `capture()` when detailed in-memory access helps. Do not load another version or instance to bypass an active capture.
 
 Select a component that owns its clipping boundary, such as an avatar container. `independent` selects separate components; `composite` keeps outer effect subtrees atomic. Neither mode asks a compositor to run.
 
@@ -42,7 +52,13 @@ Geometry is measured from the Agent-edited page before capture intervention. Use
 - Respect `effectTreatment`. Own opacity/filter/clipping are baked; own transforms and external/ancestor dependencies remain metadata. Avoid applying baked opacity twice.
 - `order` is DOM preorder, not a universal CSS paint order. A 3D exploded view's depth is a consumer presentation choice.
 
-Return the capture data before optional rendering or verification work. Use `archive()`/`download()` in the browser or `saveCapture()` in Node to produce `layers.json` and declared `layers/*.png`. Keep Agent edit notes and consumer artifacts separate from that core ZIP. Use a fresh output directory.
+Return capture delivery before optional rendering or verification. `captureAndDownload()` requests a browser download and returns a small receipt, not base64 assets. With `blender: true`, the ZIP also includes the standalone importer, guide and software license. This packaging needs no Blender process. The default data archive still contains only `layers.json` and declared PNGs. Keep Agent notes and consumer renders separate.
+
+## Optional Blender consumer
+
+The shipped schema-2 importer turns the flat JSON's `id`/`parentId` links into actual Blender object parenting. It packs the textures, keeps raw layer metadata, and uses baked PNG alpha once. The Outliner represents selected layers, not the complete DOM; do not invent intermediate groups that were never selected.
+
+An Agent with installed Blender may explicitly call the optional Node `exportBlender()` entry, or run the delivered Python helper through its Blender tools. A `.blend` file requires Blender execution; the browser can already finish its ZIP delivery without it. Treat unsupported consumer effects and consumer/render failures separately from successful native capture.
 
 ## Validate and hand off
 

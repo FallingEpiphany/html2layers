@@ -1,4 +1,4 @@
-# html2layers API, version 0.2
+# html2layers API, version 0.3
 
 ## Entries
 
@@ -9,9 +9,27 @@
 | `@fallingepiphany/html2layers/browser.global.js` | Bundle exposing `globalThis.HTML2Layers`                                |
 | `@fallingepiphany/html2layers/node`              | `browserSource()`, `saveCapture()` and public types; no browser control |
 
-Browser exports: `CaptureError`, `capabilities`, `inspect`, `capture`, `packageFiles`, `archive`, `download`.
+Browser exports: `version`, `CaptureError`, `capabilities`, `inspect`, `capture`, `captureAndDownload`, `packageFiles`, `archive`, `download`.
+
+The browser and optional Node entries support ESM and CommonJS with corresponding `.d.ts` / `.d.cts` declarations. `require()` is a Node-host capability, not a browser API. `@fallingepiphany/html2layers/blender` is a separate optional Node consumer entry.
+
+## Browser-first use
+
+```js
+const h =
+  await import("https://cdn.jsdelivr.net/gh/FallingEpiphany/html2layers@browser-v0.3.0/browser.js");
+await h.captureAndDownload("#card", { blender: true });
+```
+
+Use a selector chosen from the current document. The URL bundle is self-contained; no local install or source transfer is required. Native support and the document's network/CORS/CSP policy must permit it. Node installation or a source checkout is optional.
 
 ## Functions
+
+### `captureAndDownload(target, options?)`
+
+Accepts the capture options plus `name` and `blender` (default `false`). It captures natively, packages a ZIP and requests a browser download. Default names are `layers.zip` or `layers-blender.zip`. It returns a `DeliveryReceipt` with `version`, schema, name, layer count, byte count, source URL, restoration state, warnings and `downloadRequested: true`. This is a download request, not proof of a completed filesystem save; the Agent's browser tool observes that completion.
+
+The small return value contains neither the full manifest nor base64 assets. Use `capture()` separately when in-memory access is wanted. `blender: true` embeds the portable Python importer, guide and software license in the ZIP; it does not launch Blender.
 
 ### `capabilities()`
 
@@ -51,19 +69,37 @@ Calls are serialized per module instance. Aborts and failures run capture-owned 
 
 Current per-texture limits are 16,384 pixels on either axis and 64,000,000 pixels total. Select a smaller component or reduce scale if exceeded.
 
-### `packageFiles(result)`
+### `packageFiles(result, options?)`
 
-Returns a map of file paths to `Uint8Array`, containing `layers.json` and all declared layer PNGs. It validates schema 2, allowed declared asset paths, PNG data-URL prefixes and missing assets. It does not run a renderer or semantic fidelity check.
+Returns a map of file paths to `Uint8Array`, containing `layers.json` and all declared layer PNGs. It validates schema 2, allowed declared asset paths, PNG data-URL prefixes and missing assets. It does not run a renderer or semantic fidelity check. `{ blender: true }` additionally includes the three portable Blender support files.
 
-### `archive(result)` / `download(result, name?)`
+### `archive(result, options?)` / `download(result, name?, options?)`
 
-`archive()` returns ZIP bytes. `download()` initiates a browser download, defaulting to `html2layers.zip`. They operate on an already captured result and do not recapture the page.
+`archive()` returns ZIP bytes. `download()` initiates a browser download, defaulting to `html2layers.zip`. They operate on an already captured result and do not recapture the page. The optional `{ blender: true }` adds `import_blender.py`, `BLENDER.md` and `LICENSE.html2layers`; defaults remain the PNG/JSON-only data ZIP.
 
 ### Node: `browserSource()` / `saveCapture(result, directory)`
 
 `browserSource()` returns the global bundle's source text. The Agent transports it through its own browser tool.
 
 `saveCapture()` writes `layers.json`, declared PNGs and `capture.zip`, then returns the resolved output directory. Use a fresh directory; existing unrelated/stale files are not removed. It accepts only schema 2 and performs no capture, browser connection or composition.
+
+## Optional Node Blender entry
+
+```js
+const {
+  saveBlenderBundle,
+  exportBlender,
+  blenderScriptPath,
+} = require("@fallingepiphany/html2layers/blender");
+```
+
+`saveBlenderBundle(result, directory)` writes the ordinary data files/`capture.zip`, three support files and a separate `blender.zip`, returning the resolved directory. It does not require or start Blender. The browser packaging option produces the same delivery-file contents.
+
+`exportBlender(input, options?)` explicitly starts an installed Blender. Input may be a capture directory, manifest or ZIP. Options are `blenderPath` (default PATH command `blender`), `output` (default `scene.blend` beside the input), `view` (`front` or `isometric`), `pixelsPerUnit` (100), `layerGap` (0.001 Blender units per DOM order), optional PNG `render` path, `transparent`, `overwrite` (false), `timeoutMs` (120000) and `signal`.
+
+It returns scene/render paths, layer count, root object name and observed parent IDs. Images are packed, parent links become actual object parenting, and the full manifest is retained. Existing outputs reject unless overwrite is explicit. `blenderScriptPath()` returns the packaged importer path for direct Blender use.
+
+The consumer supports planar affine geometry; unsupported perspective/non-planar cases reject. Ancestor group effects, backdrop composition and general CSS paint-order replay are outside this consumer. Capture itself does not compute consumer matrices or wait for this operation.
 
 ## Manifest essentials
 

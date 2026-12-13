@@ -1,6 +1,6 @@
 {
   "name": "@fallingepiphany/html2layers",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Capture original DOM components with native HTML-in-Canvas and export PNG layers plus explicit geometry and CSS metadata.",
   "type": "module",
   "license": "MIT",
@@ -22,22 +22,53 @@
   },
   "exports": {
     ".": {
-      "types": "./dist/browser.d.ts",
-      "import": "./dist/browser.js"
+      "import": {
+        "types": "./dist/browser.d.ts",
+        "default": "./dist/browser.js"
+      },
+      "require": {
+        "types": "./dist/browser.d.cts",
+        "default": "./dist/browser.cjs"
+      }
     },
     "./node": {
-      "types": "./dist/node.d.ts",
-      "import": "./dist/node.js"
+      "import": {
+        "types": "./dist/node.d.ts",
+        "default": "./dist/node.js"
+      },
+      "require": {
+        "types": "./dist/node.d.cts",
+        "default": "./dist/node.cjs"
+      }
     },
     "./browser": {
-      "types": "./dist/browser.d.ts",
-      "import": "./dist/browser.js"
+      "import": {
+        "types": "./dist/browser.d.ts",
+        "default": "./dist/browser.js"
+      },
+      "require": {
+        "types": "./dist/browser.d.cts",
+        "default": "./dist/browser.cjs"
+      }
+    },
+    "./blender": {
+      "import": {
+        "types": "./dist/blender.d.ts",
+        "default": "./dist/blender.js"
+      },
+      "require": {
+        "types": "./dist/blender.d.cts",
+        "default": "./dist/blender.cjs"
+      }
     },
     "./browser.global.js": "./dist/browser.global.js"
   },
   "files": [
     "dist",
     "examples",
+    "blender/import_layers.py",
+    "blender/README.md",
+    "blender/LICENSE.txt",
     "skills",
     "docs",
     "README.md",
@@ -48,10 +79,12 @@
   ],
   "scripts": {
     "build": "node scripts/build.mjs",
+    "publish:browser": "npm run build && node scripts/publish-browser.mjs --push",
     "format": "node scripts/format.mjs",
     "format:check": "node scripts/format.mjs --check",
     "typecheck": "tsc --noEmit",
     "test": "npm run build && node --test test/*.test.mjs",
+    "test:blender": "npm run build && node --test test/blender/*.test.mjs",
     "check": "npm run format:check && npm run typecheck && npm test",
     "prepack": "npm run build"
   },

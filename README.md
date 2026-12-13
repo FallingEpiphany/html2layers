@@ -4,6 +4,22 @@
 
 Capture a live web component as **native PNG layers + structured DOM/CSS data**. The library borrows the original DOM, obtains HTML-in-Canvas snapshots, and restores its capture-owned changes. A ZIP contains `layers.json` and `layers/*.png`.
 
+## Browser-first delivery
+
+Run this directly in the target browser document through the Agent's CDP evaluation tool or browser console. Replace `#card` with the component selected from the live page:
+
+```js
+const h =
+  await import("https://cdn.jsdelivr.net/gh/FallingEpiphany/html2layers@browser-v0.3.0/browser.js");
+await h.captureAndDownload("#card", { blender: true });
+```
+
+This downloads native PNGs and JSON with a portable Blender importer. The returned receipt contains version, layer count, byte size and restoration/download-request status; it does not send base64 textures back through the Agent. The module is self-contained and cached in the document, so later captures can reuse `h.captureAndDownload()`.
+
+This path needs neither local source nor a Node-to-browser code transfer. The fixed browser build is distributed from a GitHub tag through jsDelivr; publishing to npm registry is not a prerequisite. The target document must permit the URL through its network/CORS/CSP policy and expose the native APIs. The library does not change site security policy.
+
+npm is an additional distribution channel. Publishing a package name does not make browsers resolve `@scope/name` or provide `require`; browser imports still need a module URL or import map. See [MDN module resolution](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/import#module_specifier_resolution).
+
 ## Responsibility boundary
 
 | Owner                            | Responsibilities                                                                                                                                                        |
@@ -28,12 +44,14 @@ The browser APIs are experimental. Local tests launch Edge with `--enable-blink-
 Download the `.tgz` from [GitHub Releases](https://github.com/FallingEpiphany/html2layers/releases) and install it locally:
 
 ```sh
-npm install ./fallingepiphany-html2layers-0.2.1.tgz
+npm install ./fallingepiphany-html2layers-0.3.0.tgz
 ```
 
 Or build a checkout with `npm ci`, `npm run build`, and `npm pack`. GitHub releases and npm registry publication are separate; a release attachment does not imply registry publication.
 
-## Use in a page
+## Advanced browser capture
+
+This advanced ESM example assumes an npm-aware bundler or import-map integration. Plain browser consoles should use the absolute URL example above.
 
 After any Agent-owned edits have settled, execute in the selected document using your browser/module integration:
 
@@ -63,7 +81,16 @@ Example selectors belong to the caller's document. The library does not know whi
 
 `capture()` returns `{ manifest, assets }` in memory. `archive()` and `download()` are separate calls; no compositor, reference image, pixel analysis or Blender process must finish first. `mode: "composite"` keeps outer effect groups atomic during selection; it does not perform compositing.
 
-## Injection and file output
+## Optional local installation, ESM and require
+
+Use Node when local file output, offline transport or starting an installed Blender is desired. Both ESM and CommonJS entries are provided:
+
+```js
+const { browserSource, saveCapture } = require("@fallingepiphany/html2layers/node");
+const { saveBlenderBundle, exportBlender } = require("@fallingepiphany/html2layers/blender");
+```
+
+The browser-first URL above avoids a local source-transfer step. The following bundle transport is an optional local/offline integration:
 
 The global bundle exposes `globalThis.HTML2Layers`. The Agent transports its source through an existing CDP evaluation tool, then calls `HTML2Layers.capabilities()`, `inspect()` and `capture()` in that same document. The library opens no tabs and makes no CDP connection.
 
@@ -82,6 +109,36 @@ await saveCapture(result, "./capture-output");
 ```
 
 Use a fresh output directory for each capture: `saveCapture()` writes files, not a directory-cleaning policy. See the [workflow](skills/html2layers/references/workflow.md) for page edits, readiness, transport, restoration checks and handoff.
+
+## JSON hierarchy and Blender shortcut
+
+PNG files are flat assets. The JSON uses a normalized `layers[]` array with `id`/`parentId` tree links, not nested `children` objects. It contains selected layers, not every DOM node. A root, selected container and its selected child can be represented as:
+
+```json
+[
+  { "id": "layer-000", "parentId": null },
+  { "id": "layer-001", "parentId": "layer-000" },
+  { "id": "layer-002", "parentId": "layer-001" }
+]
+```
+
+`blender: true` adds `import_blender.py`, `BLENDER.md` and `LICENSE.html2layers` to the browser delivery ZIP. Extract it and run the importer in Blender's Text Editor; it reads the adjacent `layers.json`. No Blender installation is needed to create this ZIP in the browser.
+
+The current schema-2 importer creates real object parenting in Blender's Outliner and packs the PNGs into a self-contained `.blend`. It retains selected hierarchy, raw metadata and native alpha. Select existing containers as intermediate layers when deeper groups are wanted.
+
+An optional Node consumer can create the `.blend` directly:
+
+```js
+// Inside an async Node/Agent execution context:
+const { exportBlender } = require("@fallingepiphany/html2layers/blender");
+await exportBlender("./capture-output", {
+  blenderPath: "blender", // or an installed executable path
+  output: "./capture-output/scene.blend",
+  view: "isometric",
+});
+```
+
+Input can be a directory, `layers.json` or ZIP. Existing output files require `overwrite: true`. Blender execution and previews stay separate from capture completion. See [Blender quick import](blender/README.md).
 
 ## Read the data correctly
 
@@ -114,13 +171,14 @@ The Skill guides the Agent; installing it does not add browser control to the ru
 ## Project and development
 
 ```text
-src/                     Capture, boundary planning/types, optional Node output
+src/                     Capture, planning/types and optional Node consumers
+blender/                 Current schema-2 importer and portable helper
 skills/html2layers/      Portable Agent Skill and focused references
 docs/                    Architecture, data format and distribution layout
 examples/                Current browser example
 test/                    Native-browser regression tests
 scripts/                 Build and unified formatting
-legacy/blender-schema-1/ Historical consumer; excluded from npm
+legacy/blender-schema-1/ Historical schema-1 consumer; excluded from npm
 dist/                    Generated bundles/declarations; ignored by Git
 ```
 

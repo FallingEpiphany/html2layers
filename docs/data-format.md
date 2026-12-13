@@ -11,15 +11,34 @@ capture.zip
     └── ...
 ```
 
-`capture()` returns the same manifest and PNG data URLs in memory. `saveCapture()` also writes those files unpacked beside `capture.zip`. Consumer renders, Agent edit notes and verification reports are separate artifacts.
+`captureAndDownload()` is the browser-first path: load the SDK by URL, call it in the target document, and receive a small delivery receipt while the browser downloads the archive. `capture()` remains available for the full manifest and PNG data URLs in memory. `saveCapture()` also writes those files unpacked beside `capture.zip`. Consumer renders, Agent edit notes and verification reports are separate artifacts.
 
 The exact TypeScript contract is [`src/types.ts`](https://github.com/FallingEpiphany/html2layers/blob/main/src/types.ts).
+
+## Optional Blender delivery ZIP
+
+With `{ blender: true }`, browser export adds three files to the same layer data:
+
+```text
+layers-blender.zip
+├── layers.json
+├── layers/layer-*.png
+├── import_blender.py
+├── BLENDER.md
+└── LICENSE.html2layers
+```
+
+This is an explicit delivery format, not a Blender process or a new capture schema. The default data ZIP remains PNG/JSON only.
 
 ## Identity and source
 
 The manifest records `schema: "html2layers/2"`, native engine, creation time, source document URL/title/path, viewport and device pixel ratio, document scroll, and root viewport rectangle.
 
 Each layer has an ID, selected parent ID, order, name, DOM path and tag. `parentId` points to the nearest selected ancestor, not necessarily the immediate DOM parent. `order` follows DOM preorder, not a guarantee of CSS paint order.
+
+The normalized array is a tree representation through IDs, not a claim that all objects are siblings. A child points to its nearest selected ancestor. A root-plus-components capture can therefore be shallow, while explicitly selecting intermediate containers yields deeper parent relationships. There is no duplicate nested `children` tree.
+
+The current Blender consumer converts these links to real object parenting and packs textures into the exported scene. Parenting follows IDs even when the input array is not in parent-first order.
 
 `domPath` records provenance and may change on a future page load. `text` is trimmed DOM `textContent`, truncated to 500 characters; hidden descendant text can remain in it. Neither field is a durable selector, OCR output or proof of pixel visibility.
 

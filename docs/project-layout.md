@@ -1,94 +1,91 @@
-# Repository, package and capture layout
+# Repository and distribution layout
 
-There are four distinct kinds of artifact. Session data does not become package source simply because it is near the checkout.
+The source repository, browser URL build, npm package, layer data ZIP and Blender scene are distinct artifacts.
 
 ## Source repository
 
 ```text
 html2layers/
 ├── src/
-│   ├── browser.ts         Native transaction, PNG and browser export
-│   ├── plan.ts            DOM geometry, CSS and boundary selection
-│   ├── types.ts           Public schema and options
-│   └── node.ts            Bundle source and file persistence
+│   ├── browser.ts          Native capture and browser delivery
+│   ├── plan.ts             DOM metadata and boundary selection
+│   ├── types.ts            Public schema/options/receipt
+│   ├── node.ts             Optional local source and file output
+│   ├── blender.ts          Optional installed-Blender consumer
+│   └── blender-assets.ts   Embedded text assets for browser ZIPs
+├── blender/
+│   ├── import_layers.py    Current schema-2 consumer
+│   ├── README.md
+│   └── LICENSE.txt
 ├── skills/html2layers/
-│   ├── ATTRIBUTION.md     Optional creator credit and local record
-│   ├── SKILL.md           Agent instructions and routing
-│   ├── agents/openai.yaml Host UI metadata
-│   ├── references/
-│   │   ├── workflow.md    CDP edits -> native capture -> handoff
-│   │   └── api.md         Actual package API and error categories
-│   └── LICENSE            Portable Skill's MIT notice
-├── docs/
-│   ├── architecture.md
-│   ├── data-format.md
-│   └── project-layout.md
-├── examples/card.html     Current browser demo
-├── test/native.test.mjs   Real native-browser regressions
+│   ├── SKILL.md
+│   ├── ATTRIBUTION.md
+│   ├── agents/openai.yaml
+│   ├── references/{workflow,api}.md
+│   └── LICENSE
+├── docs/                   Architecture, data format, layout
+├── examples/card.html
+├── test/
+│   ├── native.test.mjs
+│   ├── delivery.test.mjs
+│   └── blender/            Installed-Blender integration tests
 ├── scripts/
 │   ├── build.mjs
-│   └── format.mjs         Single repository formatting entry
-├── legacy/blender-schema-1/
-│   ├── README.md
-│   └── import_layers.py   Historical consumer; excluded from npm
-├── README.md
-├── AGENTS.md              Repository guidance and optional one-line usage record
-├── README.zh-CN.md
-├── CONTRIBUTING.md
-├── LICENSE
-├── THIRD_PARTY_NOTICES.md
-├── package.json
-├── package-lock.json
-├── requirements-dev.txt
-├── tsconfig.json
-└── dist/                  Generated/ignored; built for distribution
+│   ├── format.mjs
+│   └── publish-browser.mjs
+├── legacy/blender-schema-1/ Historical consumer, excluded from npm
+├── AGENTS.md
+├── README.md / README.zh-CN.md / CONTRIBUTING.md
+├── LICENSE / THIRD_PARTY_NOTICES.md
+├── package.json / package-lock.json / tsconfig.json
+└── dist/                   Generated and ignored by Git
 ```
 
-`node_modules/`, `dist/`, captures, tarballs and scene files are not committed. The formatter follows repository ignores and covers Web/TypeScript/Markdown/JSON/YAML with Prettier and historical Python with Black.
+## Browser URL distribution
 
-## npm tarball
+`browser-v<version>` is an immutable generated-artifact GitHub tag, separate from the source release tag. Its tree contains self-contained `browser.js`, `browser.global.js`, a manifest with source commit/checksums, README and license notices. The development publisher does not rewrite the main source tree or connect to a browser.
 
-The `package.json` files allowlist distributes:
+jsDelivr serves the fixed tag's `browser.js` URL. Import it in the current page and call `captureAndDownload()`. The Agent need not install npm, read local source or transfer a bundle through Node. Browser policy/native support still apply. See the [README](../README.md).
+
+## npm package
 
 ```text
 package/
 ├── dist/
-│   ├── browser.js
-│   ├── browser.global.js
-│   ├── browser.d.ts
-│   ├── node.js
-│   ├── node.d.ts
-│   ├── plan.d.ts
-│   └── types.d.ts
-├── skills/html2layers/    Whole portable Skill
-├── docs/                  Maintained architecture/data/layout guides
+│   ├── browser.js / browser.cjs / browser.global.js
+│   ├── node.js / node.cjs
+│   ├── blender.js / blender.cjs
+│   └── *.d.ts / *.d.cts
+├── blender/                Current portable importer
+├── skills/html2layers/     Whole portable Skill, including attribution/license
+├── docs/
 ├── examples/card.html
-├── README.md
-├── README.zh-CN.md
-├── CONTRIBUTING.md
-├── LICENSE
-├── THIRD_PARTY_NOTICES.md
+├── README.md / README.zh-CN.md / CONTRIBUTING.md
+├── LICENSE / THIRD_PARTY_NOTICES.md
 └── package.json
 ```
 
-It excludes source tests/build tools, historical Blender code, local captures, private page content, `.blend` files and development dependencies. The current runtime dependency is `fflate`; the browser bundles include its compression code and third-party notice. Playwright is a development dependency and is not a rendering backend.
+The package supports ESM and CommonJS with matching declarations. Public entries are the default/browser entry, `/browser.global.js`, optional `/node`, and optional `/blender`. Generated internal declarations do not become extra public runtime modules.
 
-Public entries are the browser ESM/default entry, `/browser`, `/browser.global.js`, and optional `/node`. Generated `plan.d.ts` supports type declarations; it is not a new public runtime entry.
+The allowlist excludes source tests/build tools, legacy Blender code, captures, `.blend` files, session records and development dependencies. The runtime dependency is `fflate`; its code is bundled for browser use with the distributed notice. Playwright is development-only.
 
-## Capture data ZIP
+npm is optional distribution, not browser package-name resolution. A local `.tgz` works before registry publication; after publication, users may install by package name. Node's `require()` does not appear in ordinary browser consoles merely because a package is published.
+
+## Data and Blender delivery
 
 ```text
-capture.zip
-├── layers.json
-└── layers/layer-*.png
+data ZIP:                  Blender delivery ZIP:
+layers.json                layers.json
+layers/layer-*.png          layers/layer-*.png
+                           import_blender.py
+                           BLENDER.md
+                           LICENSE.html2layers
 ```
 
-This is an output of the library, not an npm package. The JSON records geometry, texture-local coordinates, hierarchy, CSS/effects and capture interventions. See [data-format.md](data-format.md).
+The JSON has a flat layer array linked by `id`/`parentId`. It represents selected-layer hierarchy, not the full DOM. The current importer creates actual object parenting from those links; PNG paths remain flat. A self-contained `.blend` with packed textures is produced only when Blender executes, separately from browser ZIP delivery.
 
-Agent edit logs, independent validation and consumer render files can sit beside it. `saveCapture()` also writes unpacked PNG/JSON files and the ZIP, but does not clear a reused destination.
+`saveCapture()` writes data files and `capture.zip`. Optional `saveBlenderBundle()` also writes a separate `blender.zip` and support files. Writers do not clear stale destinations; use a fresh directory. Agent edit notes and independent renders are adjacent artifacts.
 
 ## Session workspace
 
-An external workspace can contain a checkout, downloaded/installable package archives, captures, renders and temporary investigations. Keep those purposes visible with an index and separate scratch/archive locations. Store browser-session records and one-off selectors outside the repository and Skill.
-
-Moving an old investigation into an archive does not make it a maintained executable example. Preserve previously shared deliverable paths, record what moved, and keep historical captures labelled by their schema/provenance. The repository does not impose a user's local workspace path or automate deletion of their captures.
+Keep the checkout, delivered archives/captures, scratch investigations and historical archives visibly separate. Local paths and page-specific edit scripts are not package rules. Preserve previously shared artifact paths, record archive moves, and label old data by schema/provenance. The project does not automate deletion of user captures.
