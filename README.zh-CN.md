@@ -98,11 +98,11 @@ await h.captureAndDownload("#card", {
 
 `fragments: true` 只增加 SVG，不增加细分 PNG；`raster: true` 才额外从原生快照裁出 PNG，供 Blender 消费端使用。`manifest.fragments.items[]` 按逻辑 DOM 文字流排列，每个 Unicode 字素和 SVG 图标都有独立 ID、所属图层、DOM Range 几何与动画目标。原有 `layers[]` 与它并列保存。文字 SVG 保留字体引用和整行塑形上下文，通过裁剪窗口分字，不冒充字体转曲；详见[细分数据与限制](docs/fragments.md)。
 
-![同一 Blender 正交等轴场景，每个字素与 SVG 图标保留原色并轻微叠加独立 ID 色](docs/assets/isometric-id.webp)
+![原始原生图层，每个字素与 SVG 图标都有同色细蓝矩形边界框](docs/assets/isometric-id.webp)
 
-沿用参考图的场景，254 个可见文字字素与 8 个 SVG 图标在原色上轻微混入 12% 的独立 ID 色，保留原生透明度和参考媒体。完整数组含空白，共 292 项。
+沿用参考图的场景，直接展示原始整块 PNG 图层，为 254 个可见文字字素和 8 个 SVG 图标标注矩形边界框。方框复用组件边界的蓝色材质，宽度为 0.75 个渲染像素。完整数组含空白，共 292 项。预览使用无损 WebP；逐字对象和打字机动画保留在另一个 Blender 视图层。
 
-可选 Blender 消费端使用 `representation: "fragments"`、`typewriter: { startFrame: 1, framesPerFragment: 2 }`，以及可选的 `idColors: true`。`idColorStrength` 控制叠色强度，默认 `0.12`，范围 `0`–`1`。它会创建真实父子对象和常量可见性关键帧，仍独立于浏览器捕获。
+可选 Blender 消费端使用 `representation: "fragments"`、`typewriter: { startFrame: 1, framesPerFragment: 2 }`，创建真实父子对象和常量可见性关键帧，默认使用原色。矩形提示框属于消费端展示；可选的 ID 叠色参数见[细分指南](docs/fragments.md)，这些操作仍独立于浏览器捕获。
 
 ## 可选：本地安装、import 和 require
 

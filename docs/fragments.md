@@ -81,8 +81,6 @@ await exportBlender("./capture-output/capture.zip", {
   output: "./capture-output/typewriter.blend",
   representation: "fragments",
   typewriter: { startFrame: 1, framesPerFragment: 2 },
-  idColors: true,
-  idColorStrength: 0.12,
   view: "isometric",
 });
 ```
@@ -90,11 +88,13 @@ await exportBlender("./capture-output/capture.zip", {
 Or run the delivered helper:
 
 ```sh
-blender --background --factory-startup --python-exit-code 1 --python import_blender.py -- layers.json --representation fragments --typewriter --frames-per-fragment 2 --id-colors --view isometric --output typewriter.blend
+blender --background --factory-startup --python-exit-code 1 --python import_blender.py -- layers.json --representation fragments --typewriter --frames-per-fragment 2 --view isometric --output typewriter.blend
 ```
 
 Each rendered fragment becomes a real child of its owner object, with the fragment ID on the object. The owner remains as the parent but its duplicate whole-layer pixels are hidden. Layers without fragments remain intact. This replacement is a simple consumer choice, not reconstruction of missing CSS backgrounds or a full compositor.
 
 The reveal frame is `startFrame + order * framesPerFragment`. `hide_render` and `hide_viewport` get constant keyframes, so the sequence works in renders and viewport playback; whitespace consumes a timing step without creating an empty mesh. The saved scene opens at the final frame. `scale` identifies a normal transform channel for other consumer animations. This consumer's typewriter actions require Blender 4.4+ (tested with 5.0), while whole-layer import requires 4.2+.
 
-`idColors: true` blends a deterministic ID tint over each fragment's original native RGB, preserving native alpha. `idColorStrength` / `--id-color-strength` defaults to `0.12` and accepts `[0,1]`: `0` keeps the original color, `1` fully replaces RGB with the ID color. This is a consumer debug/render option; it does not recolor page content or exported SVG/PNG assets.
+For annotated split-layer previews, display the original whole PNG planes and add rectangular guides from each fragment's `ownerLocalRect`, parented to the selected owner. Use the same blue as the component bounds and a thin pixel/subpixel stroke. The README example uses 0.75 render pixels and keeps fragment textures/animation in another view layer. These guides are consumer geometry, separate from capture data and glyph shapes.
+
+Optional `idColors: true` blends a deterministic ID tint over each fragment's original native RGB, preserving native alpha. `idColorStrength` / `--id-color-strength` defaults to `0.12` and accepts `[0,1]`: `0` keeps the original color, `1` fully replaces RGB with the ID color. Use tint only when requested. This is a consumer debug/render option; it does not recolor page content or exported SVG/PNG assets.

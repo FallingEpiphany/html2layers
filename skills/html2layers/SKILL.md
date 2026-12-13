@@ -99,6 +99,8 @@ For a delivered ZIP, extract it and run `import_blender.py` in Blender's Text Ed
 
 For fragment animation, request native fragment PNGs at capture, then call the optional consumer with `representation: "fragments"`, `typewriter: { startFrame: 1, framesPerFragment: 2 }` and optional `idColors: true`. ID tint lightly mixes over native RGB: `idColorStrength` defaults to `0.12` in `[0,1]`, with `0` original and `1` full ID color. Fragment meshes parent to their whole owner; duplicate whole-owner pixels are hidden. The saved scene includes SVG source and constant `hide_render`/`hide_viewport` actions in array order, and opens at the final frame. `idColors` affects only the consumer, not the page or captured assets. Typewriter actions require Blender 4.4+.
 
+For an annotated split-layer preview, preserve the original colors. Display whole PNG layers and add per-grapheme/icon rectangular guides using the same blue as existing component bounds, about one render pixel or less. The rectangles come from fragment geometry and belong to the Blender/consumer presentation. Keep the fragment textures and typewriter animation available in a separate view layer when using whole PNGs for the preview. Apply color tint only if the user requests it.
+
 ## Validate and hand off
 
 Check successful restoration to the invocation's edited baseline, expected selected layers, PNG dimensions and coordinate spaces. For page-edit requests, verify the requested visual changes against the live DOM and relevant PNGs. Root `text` metadata can include hidden descendant text, so a string occurrence alone is not a visibility test.
