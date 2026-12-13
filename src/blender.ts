@@ -23,6 +23,8 @@ export interface BlenderExportOptions {
   representation?: "layers" | "fragments";
   typewriter?: boolean | { startFrame?: number; framesPerFragment?: number };
   idColors?: boolean;
+  /** Mix ID tint over native RGB in [0,1], default 0.12. Alpha is unchanged. */
+  idColorStrength?: number;
   overwrite?: boolean;
   timeoutMs?: number;
   signal?: AbortSignal;
@@ -81,6 +83,8 @@ export async function exportBlender(
   if (options.overwrite) args.push("--overwrite");
   if (options.representation) args.push("--representation", options.representation);
   if (options.idColors) args.push("--id-colors");
+  if (options.idColorStrength !== undefined)
+    args.push("--id-color-strength", String(options.idColorStrength));
   if (options.typewriter) {
     const timing = options.typewriter === true ? {} : options.typewriter;
     args.push(

@@ -14,7 +14,7 @@ Run this directly in the target browser document through the Agent's CDP evaluat
 
 ```js
 const h =
-  await import("https://cdn.jsdelivr.net/gh/FallingEpiphany/html2layers@browser-v0.4.0/browser.js");
+  await import("https://cdn.jsdelivr.net/gh/FallingEpiphany/html2layers@browser-v0.4.1/browser.js");
 await h.captureAndDownload("#card", { blender: true });
 ```
 
@@ -48,7 +48,7 @@ The browser APIs are experimental. Local tests launch Edge with `--enable-blink-
 Download the `.tgz` from [GitHub Releases](https://github.com/FallingEpiphany/html2layers/releases) and install it locally:
 
 ```sh
-npm install ./fallingepiphany-html2layers-0.4.0.tgz
+npm install ./fallingepiphany-html2layers-0.4.1.tgz
 ```
 
 Or build a checkout with `npm ci`, `npm run build`, and `npm pack`. GitHub releases and npm registry publication are separate; a release attachment does not imply registry publication.
@@ -98,11 +98,11 @@ await h.captureAndDownload("#card", {
 
 `fragments: true` exports SVGs with no fragment PNGs; `raster: true` additionally crops PNGs from native snapshots for the Blender consumer. `manifest.fragments.items[]` follows logical DOM text flow, with unique IDs, selected-layer parents, DOM Range geometry and animation targets for each Unicode grapheme and SVG icon. Whole `layers[]` remain alongside it. Text SVGs reference fonts and preserve shaped line context through clipping; they are not outlined fonts. See [fragment data and limitations](docs/fragments.md).
 
-![Each grapheme and SVG icon has an independent ID color in the same Blender isometric staging](docs/assets/isometric-id.webp)
+![Each grapheme and SVG icon has a subtle ID tint over its original color in Blender](docs/assets/isometric-id.webp)
 
-The reference staging with 254 visible text graphemes and 8 SVG icons, each independently colored. Native alpha and the reference media are retained. The complete flow has 292 entries, including whitespace.
+The reference staging with 254 visible text graphemes and 8 SVG icons, each with a light 12% ID tint over its native color. Native alpha and the reference media are retained. The complete flow has 292 entries, including whitespace.
 
-For the optional Blender consumer, use `representation: "fragments"`, `typewriter: { startFrame: 1, framesPerFragment: 2 }` and optional `idColors: true`. It creates actual child objects and constant visibility keyframes; it stays separate from browser capture.
+For the optional Blender consumer, use `representation: "fragments"`, `typewriter: { startFrame: 1, framesPerFragment: 2 }` and optional `idColors: true`. Adjust the tint with `idColorStrength` (default `0.12`, range `0`–`1`). It creates actual child objects and constant visibility keyframes; it stays separate from browser capture.
 
 ## Optional local installation, ESM and require
 

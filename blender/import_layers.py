@@ -276,7 +276,7 @@ def placement(layer, pixels_per_unit, layer_gap):
     )
 
 
-def texture_material(identifier, image, tint=None):
+def texture_material(identifier, image, tint=None, tint_strength=0.12):
     material = bpy.data.materials.new(identifier + " - native RGBA")
     material.use_nodes = True
     nodes, links = material.node_tree.nodes, material.node_tree.links
@@ -291,7 +291,14 @@ def texture_material(identifier, image, tint=None):
     if tint is None:
         links.new(texture.outputs["Color"], emission.inputs["Color"])
     else:
-        emission.inputs["Color"].default_value = (*tint, 1)
+        color_mix = nodes.new("ShaderNodeMixRGB")
+        set_enum(color_mix, "blend_type", "MIX")
+        color_mix.label = "ID tint over native color"
+        color_mix.inputs[0].default_value = tint_strength
+        color_mix.inputs[2].default_value = (*tint, 1)
+        links.new(texture.outputs["Color"], color_mix.inputs[1])
+        links.new(color_mix.outputs["Color"], emission.inputs["Color"])
+        material["html2layers_id_color_strength"] = tint_strength
     links.new(texture.outputs["Alpha"], mix.inputs[0])
     links.new(transparent.outputs[0], mix.inputs[1])
     links.new(emission.outputs[0], mix.inputs[2])
@@ -299,7 +306,9 @@ def texture_material(identifier, image, tint=None):
     return material
 
 
-def layer_object(collection, layer, folder, pixels_per_unit, tint=None):
+def layer_object(
+    collection, layer, folder, pixels_per_unit, tint=None, tint_strength=0.12
+):
     texture = layer["texture"]
     path = (folder / asset_name(layer)).resolve()
     if not path.is_relative_to(folder.resolve()):
@@ -336,7 +345,7 @@ def layer_object(collection, layer, folder, pixels_per_unit, tint=None):
         uv.data[index].uv = coordinate
     obj = bpy.data.objects.new(layer["id"] + " | " + layer["name"], mesh)
     collection.objects.link(obj)
-    obj.data.materials.append(texture_material(layer["id"], image, tint))
+    obj.data.materials.append(texture_material(layer["id"], image, tint, tint_strength))
     obj["html2layers_id"] = layer["id"]
     obj["html2layers_parent_id"] = layer["parentId"] or ""
     obj["html2layers_layer_json"] = json.dumps(layer, ensure_ascii=False)
@@ -351,8 +360,17 @@ def fragment_color(order):
 
 
 def fragment_objects(
-    scene, collection, data, folder, owners, pixels_per_unit, id_colors
+    scene,
+    collection,
+    data,
+    folder,
+    owners,
+    pixels_per_unit,
+    id_colors,
+    id_color_strength=0.12,
 ):
+    if not 0 <= number(id_color_strength) <= 1:
+        raise ValueError("ID color strength must be in [0,1]")
     objects = {}
     for fragment in validate_fragments(data, require_rasters=True):
         if not fragment["rendered"]:
@@ -365,7 +383,11 @@ def fragment_objects(
             "texture": {**raster, "origin": {"x": 0, "y": 0}},
         }
         tint = fragment_color(fragment["order"]) if id_colors else None
-        obj = layer_object(collection, pseudo, folder, pixels_per_unit, tint)
+        obj = layer_object(
+            collection, pseudo, folder, pixels_per_unit, tint, id_color_strength
+        )
+        if id_colors:
+            obj["html2layers_id_color_strength"] = id_color_strength
         owner = owners[fragment["parentId"]]
         obj.parent = owner
         local = fragment["geometry"]["ownerLocalRect"]
@@ -502,9 +524,12 @@ def import_capture(
     start_frame=1,
     frames_per_fragment=2,
     id_colors=False,
+    id_color_strength=0.12,
 ):
     if number(pixels_per_unit) <= 0 or number(layer_gap) < 0:
         raise ValueError("pixels-per-unit must be positive and layer-gap nonnegative")
+    if not 0 <= number(id_color_strength) <= 1:
+        raise ValueError("ID color strength must be in [0,1]")
     with capture_files(source) as (data, folder):
         layers = validate_tree(data)
         if representation not in ("layers", "fragments"):
@@ -537,7 +562,14 @@ def import_capture(
             obj.matrix_basis = Matrix.Identity(4)
         if representation == "fragments":
             detail = fragment_objects(
-                scene, collection, data, folder, objects, pixels_per_unit, id_colors
+                scene,
+                collection,
+                data,
+                folder,
+                objects,
+                pixels_per_unit,
+                id_colors,
+                id_color_strength,
             )
             objects.update(detail)
             if typewriter:
@@ -556,6 +588,7 @@ def import_capture(
         scene["html2layers_manifest_text"] = manifest.name
         scene["html2layers_schema"] = data["schema"]
         scene["html2layers_representation"] = representation
+        scene["html2layers_id_color_strength"] = id_color_strength if id_colors else 0
         scene["html2layers_note"] = (
             "Native PNG alpha is used once. Parent links preserve selected-layer hierarchy. Ancestor opacity/clipping and external backdrop effects remain metadata; this is not a CSS compositor."
         )
@@ -592,6 +625,7 @@ def main():
     parser.add_argument("--start-frame", type=int, default=1)
     parser.add_argument("--frames-per-fragment", type=int, default=2)
     parser.add_argument("--id-colors", action="store_true")
+    parser.add_argument("--id-color-strength", type=float, default=0.12)
     args = parser.parse_args(
         sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
     )
@@ -615,6 +649,7 @@ def main():
         args.start_frame,
         args.frames_per_fragment,
         args.id_colors,
+        args.id_color_strength,
     )
     if render:
         scene.render.filepath = str(render)

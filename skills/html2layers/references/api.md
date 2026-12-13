@@ -17,7 +17,7 @@ The browser and optional Node entries support ESM and CommonJS with correspondin
 
 ```js
 const h =
-  await import("https://cdn.jsdelivr.net/gh/FallingEpiphany/html2layers@browser-v0.4.0/browser.js");
+  await import("https://cdn.jsdelivr.net/gh/FallingEpiphany/html2layers@browser-v0.4.1/browser.js");
 await h.captureAndDownload("#card", { blender: true });
 ```
 
@@ -112,7 +112,7 @@ const {
 
 It returns scene/render paths, layer count, root object name and observed parent IDs. Images are packed, parent links become actual object parenting, and the full manifest is retained. Existing outputs reject unless overwrite is explicit. `blenderScriptPath()` returns the packaged importer path for direct Blender use.
 
-Additional options: `representation: "layers" | "fragments"` (default layers), `typewriter: true | { startFrame?, framesPerFragment? }` (defaults 1/2), and `idColors: true`. Fragment mode requires native fragment PNGs. Whole owners with fragments are retained as hidden parents rather than rendered twice. Typewriter actions require fragment mode and Blender 4.4+; they keyframe render and viewport visibility with constant interpolation. SVG source/JSON remain on each fragment object; meshes use native crops, not font outlining. The result adds `fragmentCount` for actual rendered objects.
+Additional options: `representation: "layers" | "fragments"` (default layers), `typewriter: true | { startFrame?, framesPerFragment? }` (defaults 1/2), `idColors: true`, and `idColorStrength` (default `0.12` in `[0,1]`). ID tint mixes over native RGB; `0` preserves original color and `1` fully uses ID color, while alpha remains native. Fragment mode requires native fragment PNGs. Whole owners with fragments are retained as hidden parents rather than rendered twice. Typewriter actions require fragment mode and Blender 4.4+; they keyframe render and viewport visibility with constant interpolation. SVG source/JSON remain on each fragment object; meshes use native crops, not font outlining. The result adds `fragmentCount` for actual rendered objects.
 
 The consumer supports planar affine geometry; unsupported perspective/non-planar cases reject. Ancestor group effects, backdrop composition and general CSS paint-order replay are outside this consumer. Capture itself does not compute consumer matrices or wait for this operation.
 

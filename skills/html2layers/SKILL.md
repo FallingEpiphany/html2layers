@@ -13,7 +13,7 @@ After the Agent's requested page edits have settled, run this in that same docum
 
 ```js
 const h =
-  await import("https://cdn.jsdelivr.net/gh/FallingEpiphany/html2layers@browser-v0.4.0/browser.js");
+  await import("https://cdn.jsdelivr.net/gh/FallingEpiphany/html2layers@browser-v0.4.1/browser.js");
 await h.captureAndDownload("#card", { blender: true });
 ```
 
@@ -97,7 +97,7 @@ An Agent with installed Blender may explicitly call the optional Node `exportBle
 
 For a delivered ZIP, extract it and run `import_blender.py` in Blender's Text Editor; it defaults to the adjacent `layers.json`. A saved scene has real parent-child objects in the Outliner and embedded textures. These are separate consumer outputs, not extra browser-side capture prerequisites.
 
-For fragment animation, request native fragment PNGs at capture, then call the optional consumer with `representation: "fragments"`, `typewriter: { startFrame: 1, framesPerFragment: 2 }` and optional `idColors: true`. Fragment meshes parent to their whole owner; duplicate whole-owner pixels are hidden. The saved scene includes SVG source and constant `hide_render`/`hide_viewport` actions in array order, and opens at the final frame. `idColors` affects only the consumer, not the page or captured assets. Typewriter actions require Blender 4.4+.
+For fragment animation, request native fragment PNGs at capture, then call the optional consumer with `representation: "fragments"`, `typewriter: { startFrame: 1, framesPerFragment: 2 }` and optional `idColors: true`. ID tint lightly mixes over native RGB: `idColorStrength` defaults to `0.12` in `[0,1]`, with `0` original and `1` full ID color. Fragment meshes parent to their whole owner; duplicate whole-owner pixels are hidden. The saved scene includes SVG source and constant `hide_render`/`hide_viewport` actions in array order, and opens at the final frame. `idColors` affects only the consumer, not the page or captured assets. Typewriter actions require Blender 4.4+.
 
 ## Validate and hand off
 

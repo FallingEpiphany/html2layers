@@ -55,7 +55,10 @@ for obj in s.objects:
  curve=action.fcurve_ensure_for_datablock(obj,'hide_render')
  image=next(n.image for n in obj.data.materials[0].node_tree.nodes if n.type=='TEX_IMAGE')
  emission=next(n for n in obj.data.materials[0].node_tree.nodes if n.type=='EMISSION')
- items.append({'id':f['id'],'parent':obj.parent.get('html2layers_id'),'parentHidden':obj.parent.hide_render,'packed':bool(image.packed_file),'svg':'<svg' in obj['html2layers_svg_source'],'frame':frame,'before':before,'after':after,'paths':[curve.data_path],'interpolation':[k.interpolation for k in curve.keyframe_points],'tint':list(emission.inputs['Color'].default_value)})
+ tint=next(n for n in obj.data.materials[0].node_tree.nodes if n.type=='MIX_RGB')
+ nativeColor=tint.inputs[1].links[0].from_node.type=='TEX_IMAGE'
+ tintOutput=emission.inputs['Color'].links[0].from_node==tint
+ items.append({'id':f['id'],'parent':obj.parent.get('html2layers_id'),'parentHidden':obj.parent.hide_render,'packed':bool(image.packed_file),'svg':'<svg' in obj['html2layers_svg_source'],'frame':frame,'before':before,'after':after,'paths':[curve.data_path],'interpolation':[k.interpolation for k in curve.keyframe_points],'tint':list(tint.inputs[2].default_value),'strength':tint.inputs[0].default_value,'nativeColor':nativeColor,'tintOutput':tintOutput})
 print('FRAGMENT_REPORT '+json.dumps(items))`;
   const { stdout } = await promisify(execFile)(
     process.env.HTML2LAYERS_BLENDER ?? "blender",
@@ -77,6 +80,9 @@ print('FRAGMENT_REPORT '+json.dumps(items))`;
     assert.equal(obj.after, false);
     assert.deepEqual(obj.paths, [fragment.animation.blender.visibilityPath]);
     assert.deepEqual(obj.interpolation, ["CONSTANT", "CONSTANT"]);
+    assert.ok(Math.abs(obj.strength - 0.12) < 1e-6);
+    assert.equal(obj.nativeColor, true);
+    assert.equal(obj.tintOutput, true);
   }
   assert.equal(new Set(report.map((o) => JSON.stringify(o.tint))).size, visible.length);
 });
