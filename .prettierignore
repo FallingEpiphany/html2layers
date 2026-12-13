@@ -1,6 +1,0 @@
-node_modules
-dist
-captures
-package-lock.json
-*.tgz
-*.blend

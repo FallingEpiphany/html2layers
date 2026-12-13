@@ -1,4 +1,0 @@
-interface:
-  display_name: "html2layers"
-  short_description: "Capture live DOM as native layered textures"
-  default_prompt: "Use $html2layers to capture the selected component after any requested page edits through CDP."
