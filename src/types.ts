@@ -4,19 +4,18 @@ export interface LayerSpec {
   name?: string;
 }
 export interface CaptureOptions {
+  /** Only boundary selection: composite stops at the outermost effect group. */
   mode?: CaptureMode;
   layers?: LayerSpec[];
   scale?: number;
   padding?: number;
   maxLayers?: number;
-  freezeMedia?: boolean;
-  background?: string;
   timeoutMs?: number;
-  /** Crop in CSS pixels, relative to the target border box. */
-  crop?: Rect;
-  onProgress?: (event: { phase: string; layerId?: string }) => void;
-  /** Register sparse transparent text/icon textures against the unsplit native image. */
-  alignToReference?: boolean;
+  signal?: AbortSignal;
+  onProgress?: (event: {
+    phase: "prepare" | "resources" | "attach" | "paint" | "snapshot" | "restore" | "encode";
+    layerId?: string;
+  }) => void;
 }
 export interface Rect {
   x: number;
@@ -24,85 +23,119 @@ export interface Rect {
   width: number;
   height: number;
 }
+export interface Size {
+  width: number;
+  height: number;
+}
 export interface Effects {
+  backgroundColor: string;
+  backgroundImage: string;
   opacity: number;
   mixBlendMode: string;
   backgroundBlendMode: string;
   filter: string;
   backdropFilter: string;
-  isolation: string;
-  transform: string;
-  transformOrigin: string;
   clipPath: string;
+  maskImage: string;
   overflow: string;
+  overflowX: string;
+  overflowY: string;
   borderRadius: string;
   boxShadow: string;
-  maskImage: string;
+  transform: string;
+  transformOrigin: string;
+  translate: string;
+  rotate: string;
+  scale: string;
+  perspective: string;
+  isolation: string;
+  position: string;
   zIndex: string;
+}
+export interface AncestorContext {
+  /** Document-relative DOM path. It is provenance, not a replay selector. */
+  domPath: string;
+  layerId: string | null;
+  viewportRect: Rect;
+  effects: Effects;
+  scroll: { x: number; y: number };
+  treatment: "recorded";
 }
 export interface Layer {
   id: string;
-  name: string;
   parentId: string | null;
-  selector: string;
+  order: number;
+  name: string;
+  domPath: string;
   tag: string;
   text: string | null;
-  rect: Rect;
+  geometry: {
+    /** Before intervention; includes CSS transforms and ancestor transforms. */
+    viewportRect: Rect;
+    /** Subtract only the original capture root's viewport origin. */
+    relativeRect: Rect;
+    /** Native image border box before the source element's CSS transform. */
+    nativeBorderBox: Size | null;
+  };
   texture: {
     file: string;
-    x: number;
-    y: number;
-    width: number;
-    height: number;
-    scale: number;
+    width: number | null;
+    height: number | null;
+    pixelsPerCssPixel: number;
     padding: number;
+    /** Local source coordinates, never a fitted viewport position. */
+    origin: { x: number; y: number };
+    localRect: Rect | null;
+    coordinateSpace: "element-local-before-transform";
   };
   effects: Effects;
-  effectTreatment: "metadata" | "baked";
-  transformTreatment: "baked";
-  order: number;
-  groupReason: string | null;
-  /** Ancestor clipping is baked into the detached texture, and retained here as provenance. */
-  clips: { rect: Rect; borderRadius: string; clipPath: string }[];
-  registration?: {
-    dx: number;
-    dy: number;
-    beforeError: number;
-    afterError: number;
-    samples: number;
+  effectTreatment: {
+    /** Filled after native snapshot extraction; no consumer must apply these twice. */
+    opacity: "baked";
+    filter: "baked";
+    ownClip: "baked";
+    mixBlendMode: "recorded";
+    backdropFilter: "recorded";
+    transform: "recorded";
+    ancestors: "recorded";
   };
-  media?: { kind: "video"; currentTime: number; paused: boolean };
+  ancestors: AncestorContext[];
+  groupReason: string | null;
+  media: { kind: "video"; currentTime: number; paused: boolean } | null;
 }
 export interface CaptureManifest {
-  schema: "html2layers/1";
+  schema: "html2layers/2";
   createdAt: string;
   source: {
     url: string;
     title: string;
-    selector: string;
-    viewport: { width: number; height: number; devicePixelRatio: number };
+    domPath: string;
+    viewport: Size & { devicePixelRatio: number };
+    rootViewportRect: Rect;
     scroll: { x: number; y: number };
+  };
+  coordinateSystems: {
+    dom: "viewport-css-pixels-transformed-aabb";
+    relative: "dom-aabb-minus-root-viewport-origin";
+    native: "element-border-box-before-own-css-transform";
+    texture: "png-pixels-with-local-css-origin";
+    order: "dom-preorder-not-guaranteed-paint-order";
   };
   mode: CaptureMode;
   engine: "native";
-  bounds: Rect;
-  background: string;
-  scale: number;
-  composite: { file: "composite.png"; members: string[]; treatment: "bound-native-render" };
   layers: Layer[];
-  warnings: { code: string; message: string; layerId?: string }[];
-  verification: {
-    reference: "reference.png";
-    referenceKind: "native-unsplit-clone";
-    reconstructed: "reconstructed.png";
-    status: "unverified" | "measured";
-    meanAbsoluteError?: number;
-    changedPixelRatio?: number;
-    maxChannelError?: number;
+  intervention: {
+    method: "state-preserving-original-dom";
+    restored: boolean;
+    adaptations: {
+      kind: "width-pin" | "height-pin" | "cors-image" | "transform-reset";
+      domPath: string;
+      reason: string;
+    }[];
   };
+  warnings: { code: string; message: string; layerId?: string }[];
 }
 export interface CaptureResult {
   manifest: CaptureManifest;
-  /** Data URLs can be saved by an automation transport or downloaded entirely in the browser. */
   assets: Record<string, string>;
 }

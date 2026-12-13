@@ -94,7 +94,8 @@
         status.textContent = JSON.stringify(
           {
             layers: result.manifest.layers.length,
-            verification: result.manifest.verification,
+            schema: result.manifest.schema,
+            restored: result.manifest.intervention.restored,
             warnings: result.manifest.warnings,
           },
           null,

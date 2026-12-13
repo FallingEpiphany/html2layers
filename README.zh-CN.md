@@ -1,68 +1,67 @@
 # html2layers
 
-把当前 HTML 组件导出为透明贴图、结构化场景和原生绑定合成图，可导入 Blender 制作 MG 动画。
+直接捕获**原 DOM 节点**的原生 HTML-in-Canvas 图层数据包。
 
-**捕获、绘制、像素读回和 ZIP 下载全部在页面中完成。** 只使用浏览器原生 HTML-in-Canvas；没有截图降级、服务端渲染器或 Playwright 产品接口。自动化工具只能注入相同的页面脚本，不参与生成贴图。
-
-这是一项实验实现。原生 API 要求待绘制节点位于最近的 Canvas 祖先下，不能直接读取一个未迁移节点的现成绘制结果。库会建立保留样式、资源、祖先裁剪和开放 Shadow DOM 的渲染副本，原始节点不迁移。`drawable` 会改变绘制边界，因此副本保真度和拆层保真度必须分别核验。
+核心只负责原生绘制、读取几何与属性、导出 PNG 和 JSON。没有深克隆、全量计算样式冻结、ShadowRoot 重建、图像配准、坐标纠偏、手工合成或像素误差计算。Playwright/CDP 只用于注入和开发测试。
 
 ## 使用
-
-```sh
-npm ci
-npm run build
-npm pack
-```
-
-在使用方安装生成的 `.tgz`，然后在页面中：
 
 ```js
 import { capture, download } from "@fallingepiphany/html2layers";
 
-const result = await capture("#card", {
-  mode: "independent",
+const result = await capture(document.querySelector("#card"), {
   scale: devicePixelRatio,
-  padding: 12,
+  padding: 8,
   layers: [
-    { selector: ".avatar", name: "头像" },
+    { selector: ".avatar", name: "包含裁剪的头像组件" },
     { selector: ".title", name: "标题" },
-    { selector: ".media", name: "媒体" },
+    { selector: ".media", name: "媒体组件" },
   ],
 });
-download(result, "card.zip");
+download(result, "layers.zip");
 ```
 
-也可以注入 `dist/browser.global.js` 后调用 `HTML2Layers.capture()`。不传 `layers` 时使用实验性的自动拆层。大页面建议明确指定视觉组件边界。
+ZIP 仅含 `layers.json` 与 `layers/layer-*.png`。`capture()` 先返回内存中的图层数据，压缩和下载是独立调用；不要求参考画面、合成器、误差分析或 Blender 先成功。
 
-- **独立模式** `independent`：分离选定组件，记录并中和组件自身的透明度、混合和滤镜；组件内部未拆开的效果仍烘焙在贴图中。
-- **合成模式** `composite`：保留需要一起绘制的效果子树。背景依赖的效果会绑定整个捕获组件。
-- **绑定合成图** `composite.png`：两种模式都会明确导出建立子层绘制边界之前的完整原生画面。它是一个独立输出，不会在重组出错时替换或冒充独立贴图。
-- **查看开关**：`preview.html` 可以切换各层可见性、记录的效果和图层分离程度。
-- **裁剪**：`crop` 使用相对目标的 CSS 像素；`scale` 决定贴图像素密度；`padding` 为阴影等绘制外扩预留空间。
-- **配准**：`alignToReference` 默认开启，只对稀疏文字和图标尝试小范围整数像素配准。被接受的位移单独记入 `registration`，不改写原始 DOM 矩形，也不能证明副本忠实于真实页面。
-- **媒体状态**：默认不暂停原页面视频。设置 `freezeMedia: true` 才会暂时暂停并尝试恢复。导出的是当前可读视频帧。
+注入 `dist/browser.global.js` 后可调用 `HTML2Layers.capture()`。`./node` 的 `browserSource()` / `saveCapture()` 只负责脚本传输和保存结果，不控制浏览器。
 
-## 输出与验证含义
+本地构建：`npm ci` → `npm run build` → `npm pack`；安装生成的 `fallingepiphany-html2layers-0.2.0.tgz`。GitHub Release 不等于 npm registry 发布。
 
-输出包含 `scene.json`、`layers/*.png`、`composite.png`、`reference.png`、`reconstructed.png`、`preview.html`。
+## 数据语义
 
-场景记录层级、原始矩形、贴图实际放置坐标、祖先裁剪、透明度、混合模式、滤镜、变换、分组原因和诊断。分离出的头像保留祖先提供的圆形裁剪，不要求头像 `<img>` 自身拥有 `border-radius`。
+- `id`、`parentId`、`order`、`domPath`：选中节点的层级和 DOM 先序顺序，不把 DOM 顺序冒充 CSS 绘制顺序。
+- `geometry.viewportRect`：干预前直接读取的 `getBoundingClientRect()`，是变换后的视口轴对齐包围盒。
+- `geometry.relativeRect`：只减去捕获根的原始视口原点，不累乘祖先矩阵。
+- `geometry.nativeBorderBox`：原生快照在节点自身 CSS 变换前的局部边框盒尺寸。
+- `texture.width/height`：PNG 像素尺寸；`origin`、`localRect`、`padding`：局部 CSS 坐标，不是从参考画面拟合出的放置坐标。
+- `effects`：原始透明度、混合、滤镜、背景、裁剪、overflow、transform/transform-origin、独立变换属性和层叠属性。
+- `effectTreatment`：自身透明度、滤镜、裁剪由原生绘制烘焙；自身变换、外部混合/背景依赖、祖先效果仅记录，避免消费端重复应用。
+- `ancestors`：原始祖先矩形、滚动位置、属性和所属选中图层，不预先计算合成矩阵。
 
-重组误差比较的是“未拆层的原生副本”和“独立贴图重组”。**它不能代替与真实页面的比较。** `changedPixelRatio` 统计任一通道偏差超过 8/255 的像素比例；`meanAbsoluteError` 是 RGBA 通道平均绝对误差，范围 0–255。当前复杂页面仍可能存在独立层像素差异，诊断会保留实际结果。
+`independent` 自动选择自然组件边界，圆形头像选择裁剪容器。显式只选内部 `<img>` 时，祖先裁剪仅作为元数据并给出提示；需要圆形像素时应选裁剪组件。
 
-不支持原生接口、跨域资源不可读、3D CSS 变换、跨文档 iframe、部分任意形状祖先裁剪等情况会明确报错。闭合 Shadow DOM 和复杂浏览器内部控件不能假定可复制。复杂遮罩、混合和绘制顺序尚不具备通用的独立重组保证。
+`composite` 只控制选层：保留最外层效果子树后停止遍历，不再二次扫描、重新加入其内部效果组。它不启动合成器。
 
-## Blender 与开发
+## 原 DOM 接入与恢复
 
-```sh
-blender --background --python blender/import_layers.py -- \
-  /path/to/capture/scene.json --output /path/to/capture.blend --animate
-```
+在原位置插入一个 Canvas，用 `moveBefore()` 借用原组件。原节点、文档 SVG 定义和 Shadow DOM 保持原对象。包装导致已用尺寸变化时，只临时固定该根尺寸；检测到已检查的 CSS 上下文、邻居布局或不兼容包含块变化时，报错并恢复，不默认冻结样式重建页面。
 
-导入器创建新场景和独立贴图平面，图片打包进 `.blend`，可附带 90 帧分离与复位动画。对象保存 CSS 效果元数据并应用透明度；Blender 材质没有复刻浏览器的背景混合。需要精确叠加时使用绑定合成图或已烘焙的原生组。
+图片先做来源可读性探针。仅对不满足来源洁净规则的图片，临时使用 `crossorigin="anonymous"` 加载**同一个 URL**，不改写 `src`/`srcset`，服务器必须允许 CORS。不可读媒体、部分跨域 CSS 图片会明确拒绝。
 
-追加 `--bound` 会将 `composite.png` 导入为一个绑定平面。
+测试引擎的原生探针会把所选节点自身的旋转写进快照。因此取样期间会临时清除所选节点自身的 transform/translate/rotate/scale，保留原始矩形和变换数据，并在编码前恢复。不会把祖先矩阵烘焙进贴图，也不会用图像拟合坐标。
 
-统一格式化入口为 `npm run format`，同时覆盖 Web 文件和 Python；`npm run check` 执行格式检查、类型检查和真实原生浏览器像素测试。测试使用的浏览器自动化仅是开发依赖。
+取得原生 `ElementImage` 后恢复节点位置、属性和样式，再将**同一个 Canvas** 转成 OffscreenCanvas 导出 PNG。原生快照不能绘制到另一个 Canvas。所有适配均记入 `intervention.adaptations`；取消和失败也走恢复路径，外部写入冲突会报告。
 
-MIT 开源。仓库许可证不改变被捕获网页内容原有的权利。
+这些临时移动仍可被页面脚本观察到。样式/布局检查不是完整 CSS 验证器，也不证明通用的逐像素一致；动态页面仍可能在捕获期间更新。数据包明确保留坐标系和处理状态，不用副本自洽指标代替真实画面验证。
+
+## 版本边界与开发
+
+0.2 使用 `html2layers/2` / `layers.json`，删除默认配准、`alignToReference`、`reconstruct`、`measure`、参考/合成/预览图和复制渲染管线；写入器拒绝 v1 数据，不能把旧 PNG 改标签当新捕获。
+
+v0.1.0 和其 Blender 示例仍保留为 schema 1 的历史消费端；Blender 不属于 0.2 捕获契约，也不打入新 npm 包。合成器和完整画面验证由独立消费/验收流程承担。
+
+需要原生 HTML-in-Canvas、OffscreenCanvas 和保持状态的 DOM 移动；不提供降级引擎。支持捕获 `body` 下、现有 Canvas 之外的组件。
+
+`npm run format` 是统一格式化入口；`npm run check` 执行格式、类型与真实浏览器测试，覆盖原节点恢复、圆形裁剪、SVG/Shadow DOM/CORS、焦点选区、取消并发、原始坐标不受遮挡影响、变换前后尺寸区分、嵌套效果组和纯数据 ZIP。
+
+MIT 开源；网页内容仍保留原有权利。

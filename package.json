@@ -1,7 +1,7 @@
 {
   "name": "@fallingepiphany/html2layers",
-  "version": "0.1.0",
-  "description": "Capture live HTML components as transparent texture layers, compositing metadata, and Blender planes.",
+  "version": "0.2.0",
+  "description": "Capture original DOM components with native HTML-in-Canvas and export PNG layers plus explicit geometry and CSS metadata.",
   "type": "module",
   "license": "MIT",
   "author": "FallingEpiphany",
@@ -15,7 +15,7 @@
     "canvas",
     "layers",
     "textures",
-    "blender"
+    "dom-capture"
   ],
   "engines": {
     "node": ">=22"
@@ -37,7 +37,6 @@
   },
   "files": [
     "dist",
-    "blender",
     "examples",
     "README.md",
     "README.zh-CN.md",

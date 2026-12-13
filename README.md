@@ -1,114 +1,85 @@
 # html2layers
 
-[中文说明](README.zh-CN.md)
+[中文](README.zh-CN.md)
 
-Capture a live HTML component as transparent PNG layers, a structured scene, and a bound native composite. Import the textures into Blender for motion graphics.
+Native HTML-in-Canvas capture of **original DOM nodes**, returning PNG layers and structured geometry/CSS data.
 
-**Browser-native HTML-in-Canvas only.** Capture, texture readback, composition, and ZIP download run inside the page. No screenshot engine, server renderer, or browser automation adapter is shipped. A browser controller may inject the same script; it is transport, not a rendering backend.
+The core exports a data package. It does not clone a page, freeze all computed styles, introduce a ShadowRoot, fit coordinates to an image, reconstruct a composite, compute pixel error, or invoke Blender. Browser automation is an injection/test transport only; no screenshot backend is shipped.
 
-This is an experimental implementation, not a lossless export of arbitrary browser paint commands. The native API requires drawable nodes to be descendants of their canvas. A frozen rendering copy is prepared without moving the original nodes. Introducing drawable boundaries can change isolation, containing blocks, clipping, and pixel alignment. Those effects must be measured, not assumed away.
-
-## Install
-
-From a checkout:
-
-```sh
-npm ci
-npm run build
-npm pack
-# In a consuming project:
-npm install /path/to/fallingepiphany-html2layers-0.1.0.tgz
-```
-
-The package is prepared for the npm registry, but a registry publication is separate from creating the open-source repository.
-
-## Capture in the page
-
-```ts
-import { capture, download } from "@fallingepiphany/html2layers";
-
-const result = await capture("#card", {
-  mode: "independent",
-  scale: devicePixelRatio,
-  padding: 12,
-  layers: [
-    { selector: ".avatar", name: "Avatar" },
-    { selector: ".title", name: "Title" },
-    { selector: ".media", name: "Media" },
-    { selector: ".actions", name: "Actions" },
-  ],
-});
-
-download(result, "card.zip");
-```
-
-Without `layers`, an experimental semantic splitter selects visible text, images, SVGs, media, controls, and effect boundaries. Explicit component boundaries provide more control over a large third-party page.
-
-For direct injection, load `dist/browser.global.js`, then call:
+## Use
 
 ```js
-const result = await HTML2Layers.capture(document.querySelector("#card"));
-HTML2Layers.download(result);
+import { capture, download } from "@fallingepiphany/html2layers";
+
+const result = await capture(document.querySelector("#card"), {
+  scale: devicePixelRatio,
+  padding: 8,
+  layers: [
+    { selector: ".avatar", name: "Avatar component, including its clip" },
+    { selector: ".title", name: "Title" },
+    { selector: ".media", name: "Media component" },
+  ],
+});
+download(result, "layers.zip");
 ```
 
-`@fallingepiphany/html2layers/node` provides `browserSource()` and `saveCapture(result, directory)` for loading the bundle and saving an already captured result. It does not connect to or control a browser.
+The ZIP contains only `layers.json` and `layers/layer-*.png`. `capture()` returns their in-memory data; compression/download is a separate call. No reference image or compositor must succeed before capture returns.
 
-## Output and switches
+For script injection, load `dist/browser.global.js` and call `HTML2Layers.capture()` / `HTML2Layers.download()`. The optional `./node` entry provides `browserSource()` and `saveCapture(result, directory)` for transport and file output; it controls no browser.
 
-| Output               | Meaning                                                                                             |
-| -------------------- | --------------------------------------------------------------------------------------------------- |
-| `layers/layer-*.png` | Detached RGBA textures, with ancestor rounded/rectangular clipping baked in                         |
-| `scene.json`         | Source geometry, hierarchy, texture placement, effects, group reasons, warnings, and measured error |
-| `composite.png`      | Bound native render, captured before introducing child drawable boundaries                          |
-| `reference.png`      | The same unsplit native render, used explicitly as the reconstruction reference                     |
-| `reconstructed.png`  | Measured reconstruction from detached textures, including retained group opacity                    |
-| `preview.html`       | Local layer visibility, effect toggles, and layer separation controls                               |
+From a checkout: `npm ci`, `npm run build`, `npm pack`. Install the resulting `fallingepiphany-html2layers-0.2.0.tgz` locally. GitHub releases and npm registry publication are separate operations.
 
-`mode: "independent"` records selected groups' opacity, blend, and filter effects as metadata and neutralizes them during isolated texture capture. Descendant effects inside an atomic texture remain baked. This is useful for independently animated Blender planes.
+## What is captured
 
-`mode: "composite"` retains effect subtrees as bound groups. Backdrop-dependent effects bind the capture component. The bound `composite.png` is always exported deliberately, in both modes; reconstruction errors never trigger an automatic replacement of the detached layers.
+| Field                                            | Meaning                                                                                                                                         |
+| ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`, `parentId`, `order`, `domPath`             | Selected-node hierarchy and document preorder; preorder is not claimed to be CSS paint order                                                    |
+| `geometry.viewportRect`                          | Original `getBoundingClientRect()`: transformed, axis-aligned, viewport CSS pixels, read before intervention                                    |
+| `geometry.relativeRect`                          | Subtract only the capture root's original viewport origin                                                                                       |
+| `geometry.nativeBorderBox`                       | Native snapshot's local border-box size, before the selected element's own CSS transform                                                        |
+| `texture.width/height`                           | Actual PNG pixel dimensions                                                                                                                     |
+| `texture.origin`, `texture.localRect`, `padding` | Local CSS coordinates; never an image-fitted viewport position                                                                                  |
+| `effects`                                        | Original opacity, blending, filters, clipping, overflow, transform/origin, individual transform properties, backgrounds and stacking attributes |
+| `effectTreatment`                                | Which own effects are baked and which remain metadata                                                                                           |
+| `ancestors`                                      | Original ancestor rectangles, scroll offsets, raw effects and selected-layer references; no cumulative matrix is computed                       |
 
-`alignToReference: false` disables sparse text/icon registration. By default, a small integer placement correction is accepted only when matching against the unsplit native image substantially improves the score. Any accepted shift is recorded per layer as `registration`; original DOM rectangles remain unchanged. This does not establish fidelity to the live page.
+Own opacity/filter/clipping are native-baked. Own transforms, external blend/backdrop dependencies and ancestor effects are recorded separately. Effects of unselected descendants inside one component remain in its native image. A consumer must respect these distinctions instead of applying every recorded property again.
 
-`crop: { x, y, width, height }` defines a target-relative viewport in CSS pixels. `scale` defines texture pixels per CSS pixel. Source rectangles, canvas-grid dimensions, and texture placement use explicitly different units. Textures include pixel-aligned `x`/`y` origins to avoid a second resampling during reconstruction.
+`mode: "independent"` selects individual components; automatic selection stops at natural clipping boundaries such as a circular avatar container. Explicitly selecting an inner `<img>` instead records ancestor clipping separately and emits a warning. Select the clipping component to retain its native clipped appearance.
 
-Media playback is left alone by default. `freezeMedia: true` temporarily pauses playing target videos and attempts to resume them after cleanup. The captured video is a single readable frame, not a downloaded video asset.
+`mode: "composite"` only changes **boundary selection**: it retains the outermost native effect subtree and stops there. Nested effect groups are not re-added by another scan. It does not run a compositor.
 
-## Fidelity and unsupported cases
+## Minimal original-DOM transaction
 
-- Requires native `drawElementImage` and `requestPaint`. An unsupported browser fails with `NATIVE_UNAVAILABLE`.
-- Same-document SVG sprites and open shadow trees are copied into the rendering context. Ancestor clipping is retained separately from the image node's own styles.
-- Cross-origin images are fetched through ordinary CORS rules and inlined by page JavaScript. A denied request or unreadable media frame fails explicitly; no alternate capture engine is used.
-- CSS perspective/3D transforms, cross-document iframes, and detached descendants of arbitrary CSS clip paths are currently rejected. Select an eligible whole clipped component as an atomic layer when appropriate.
-- Closed shadow DOM and arbitrary native/custom-control internals cannot be assumed to survive cloning.
-- Complex paint order, mask semantics, filters, and blend modes are not universally reproduced by the detached-layer Canvas compositor. Retain their native bound composite and inspect the recorded errors.
-- The reconstruction metric compares **the unsplit native copy with the detached reconstruction**. It is not a screenshot comparison and does not certify that the rendering copy matches the live page. Live-page checks are a separate development validation.
+1. Read original geometry and properties.
+2. Insert one native Canvas at the component's slot and use state-preserving `moveBefore()` to borrow the original node. Document SVG definitions and shadow trees remain in their original document; no resource-definition copying is needed.
+3. If wrapping changes a used root dimension, temporarily pin that measured dimension. Checked CSS-context changes, neighbouring layout changes and incompatible containing-block changes reject explicitly.
+4. A loaded image that fails an origin-clean probe is temporarily loaded in anonymous CORS mode **at the same URL**. `src`/`srcset` are not rewritten. The server must permit CORS. Unreadable media and unsupported cross-origin CSS images reject without another renderer.
+5. Mark selected boundaries, obtain native `ElementImage` snapshots, restore the original tree/attributes/styles, and transfer that same Canvas to OffscreenCanvas for PNG encoding. A snapshot cannot be drawn in a different Canvas.
 
-`changedPixelRatio` counts pixels with any channel differing by more than 8/255. `meanAbsoluteError` is the average absolute difference across RGBA channels, on a 0–255 scale. Both are measurements, not a pass certificate.
+The tested engine's native source probe included a selected node's own rotation in its raster. Selected own `transform`, `translate`, `rotate` and `scale` are therefore temporarily cleared during sampling and restored before encoding. Original transforms and transformed DOM bounds remain untouched in metadata. No ancestor matrices or texture-placement corrections are applied.
 
-## Blender
+The transaction uses the browser's native paint isolation/containing blocks. A targeted style/layout guard catches tested context changes; it is not a complete CSS validator or a claim of pixel equivalence. Moves remain observable to application code and MutationObservers. Dynamic applications can update during capture. Capturing is serialized; aborts and failures restore owned mutations and report restoration conflicts instead of overwriting another writer.
 
-```sh
-blender --background --python blender/import_layers.py -- \
-  /path/to/capture/scene.json \
-  --output /path/to/capture.blend --animate
-```
+## Compatibility and scope
 
-The importer creates a new scene, an orthographic camera, and an independently selectable textured plane per layer. Images are packed into the `.blend`. It includes an optional 90-frame separation/reassembly animation. It preserves CSS effect metadata on objects and applies opacity; Blender materials do not implement browser backdrop blending. Use the bound composite or already baked native groups for faithful layer stacking.
+Version 0.2 deliberately uses `html2layers/2` and `layers.json`. It removes `alignToReference`, registration, `reconstruct`, `measure`, preview/composite/reference assets, crop-as-a-scene policy and the renderer-copy pipeline. The writer rejects v1 data; old PNGs must not be relabelled as a new capture.
 
-Add `--bound` to import `composite.png` as one bound plane.
+The v0.1.0 release and its Blender example remain historical consumers of schema 1. Blender is outside the 0.2 capture contract and is not included in its npm package. Scene replay and full-frame fidelity comparison belong to separate consumers/validation, not to capture completion.
+
+Native HTML-in-Canvas, OffscreenCanvas and state-preserving DOM moves are required. No browser/renderer downgrade is implemented. A component below `body`, outside an existing canvas, is the supported root shape.
 
 ## Development
 
 ```sh
 python -m pip install -r requirements-dev.txt
 npm ci
-npm run format      # Prettier for TS/JS/JSON/HTML/Markdown/YAML; Black for Python
+npm run format
 npm run check
 ```
 
-Browser automation exists only in development tests. Tests exercise real native pixel output: circular clipping, SVG sprites, `display: contents`, group opacity, shadow DOM, tall-page crop units, failure cleanup, and output path validation. Local tests default to installed Edge; set `HTML2LAYERS_BROWSER=chromium` to use Playwright's installed Chromium channel.
+The unified formatter covers Web files and retained Python examples. Tests use a real native browser to cover original-node identity/restoration, circular clipping, same-document SVG, shadow DOM, CORS, focus/selection, context rejection, abort/concurrent ownership, transformed AABB versus local image sizes, foreground-occlusion geometry, nested effect-group pixels, and data-only ZIP output.
 
-See [the native API explainer](https://github.com/WICG/html-in-canvas) and [the browser's units documentation](https://developer.chrome.com/docs/web-platform/html-in-canvas/concepts?hl=en#sizing-and-units).
+Local tests default to Edge. Set `HTML2LAYERS_BROWSER=chromium` for an installed Chromium channel. Browser automation is a development dependency only.
 
-MIT licensed. Captured third-party page content is not relicensed by this project.
+MIT. Captured page content retains its own rights.
