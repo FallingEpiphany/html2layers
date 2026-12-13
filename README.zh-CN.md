@@ -4,6 +4,10 @@
 
 把当前网页组件捕获为**原生 PNG 图层 + DOM/CSS 结构化数据**。库临时接入原 DOM，取得 HTML-in-Canvas 快照后恢复捕获自身的改动；ZIP 中包含 `layers.json` 和 `layers/*.png`。
 
+![导出的 UI 图层在 Blender 中排列为正交等轴视图](docs/assets/isometric.webp)
+
+导出的 UI 图层，在 Blender 中排列并渲染为正交等轴分层预览。
+
 ## 浏览器中直接调用
 
 这是主流程：Agent 在目标页面的 CDP 求值环境或浏览器控制台中，加载固定版本 URL，再调用交付函数。把 `#card` 换成从当前页面选出的组件：

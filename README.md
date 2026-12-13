@@ -4,6 +4,10 @@
 
 Capture a live web component as **native PNG layers + structured DOM/CSS data**. The library borrows the original DOM, obtains HTML-in-Canvas snapshots, and restores its capture-owned changes. A ZIP contains `layers.json` and `layers/*.png`.
 
+![Exported UI layers arranged in an orthographic isometric view in Blender](docs/assets/isometric.webp)
+
+Exported UI layers, arranged and rendered in Blender as an orthographic isometric view.
+
 ## Browser-first delivery
 
 Run this directly in the target browser document through the Agent's CDP evaluation tool or browser console. Replace `#card` with the component selected from the live page:
