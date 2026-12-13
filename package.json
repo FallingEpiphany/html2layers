@@ -1,6 +1,6 @@
 {
   "name": "@fallingepiphany/html2layers",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Capture original DOM components with native HTML-in-Canvas and export PNG layers plus explicit geometry and CSS metadata.",
   "type": "module",
   "license": "MIT",
@@ -38,9 +38,13 @@
   "files": [
     "dist",
     "examples",
+    "skills",
+    "docs",
     "README.md",
     "README.zh-CN.md",
-    "LICENSE"
+    "CONTRIBUTING.md",
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md"
   ],
   "scripts": {
     "build": "node scripts/build.mjs",

@@ -1,6 +1,6 @@
 """Import a html2layers scene as independent textured planes. Blender 4.2+.
 
-blender --background --python blender/import_layers.py -- scene.json --output capture.blend --animate
+blender --background --python legacy/blender-schema-1/import_layers.py -- scene.json --output capture.blend --animate
 """
 
 import argparse

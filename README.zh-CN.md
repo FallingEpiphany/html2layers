@@ -1,67 +1,133 @@
 # html2layers
 
-直接捕获**原 DOM 节点**的原生 HTML-in-Canvas 图层数据包。
+[English](README.md) · [Agent Skill](skills/html2layers/SKILL.md) · [API](skills/html2layers/references/api.md) · [数据格式](docs/data-format.md)
 
-核心只负责原生绘制、读取几何与属性、导出 PNG 和 JSON。没有深克隆、全量计算样式冻结、ShadowRoot 重建、图像配准、坐标纠偏、手工合成或像素误差计算。Playwright/CDP 只用于注入和开发测试。
+把当前网页组件捕获为**原生 PNG 图层 + DOM/CSS 结构化数据**。库临时接入原 DOM，取得 HTML-in-Canvas 快照后恢复捕获自身的改动；ZIP 中包含 `layers.json` 和 `layers/*.png`。
 
-## 使用
+## 职责边界
+
+| 执行方                       | 负责的工作                                                                                        |
+| ---------------------------- | ------------------------------------------------------------------------------------------------- |
+| **Agent，通过 CDP 控制页面** | 检查当前标签页、选择组件、隐藏或移除 UI、翻译或替换内容、等待新布局，并决定保留还是撤销这些修改。 |
+| **注入的 html2layers 库**    | 读取修改后的 DOM 几何/CSS、执行原生捕获、恢复捕获自身的临时干预，返回或导出 PNG 图层与 JSON。     |
+| **消费端**                   | 合成图层、导入 Blender、制作正交等轴视图或动画，以及独立开展画面保真验证。                        |
+
+例如“隐藏一个按钮、把正文翻译为中文、去掉下方评论”，由 Agent 在当前 CDP 调试页面中完成，再调用 `capture()`。包内不存放网站选择器、翻译服务、页面修改预设、CDP 连接器或浏览器自动化后端。Playwright 只用于开发测试。
+
+捕获恢复到的是**调用开始时已经修改好的页面状态**，不会撤销 Agent 之前做的改版。页面修改是否保留、何时恢复，由 Agent 按本次任务管理。修改本地浏览器展示，与向远端网站提交或发布修改，是不同操作。详细说明见[架构](docs/architecture.md)和 [Agent 操作流程](skills/html2layers/references/workflow.md)。
+
+## 运行要求与安装
+
+- 目标浏览器需要暴露原生 HTML-in-Canvas 快照、OffscreenCanvas 绘制及保持状态的 `Element.moveBefore()`。
+- 捕获根必须是 `body` 下已连接的组件，位于现有 Canvas 之外，且父级支持保持状态的移动。
+- 图片和媒体需要允许页面 JavaScript 读取；不支持的资源和检测到的上下文变化会明确报错。
+- 可选 Node 输出入口及仓库工具需要 Node.js 22+；实际渲染在浏览器中完成。
+
+浏览器 API 仍属实验能力。本地测试用 `--enable-blink-features=CanvasDrawElement` 启动 Edge，应在**实际目标标签页**中检查 `capabilities()`。库不提供截图、DOM 克隆、SVG foreignObject 或其他渲染器降级路径。
+
+从 [GitHub Releases](https://github.com/FallingEpiphany/html2layers/releases) 下载 `.tgz` 后本地安装：
+
+```sh
+npm install ./fallingepiphany-html2layers-0.2.1.tgz
+```
+
+也可以从源码执行 `npm ci`、`npm run build`、`npm pack`。GitHub Release 与 npm registry 发布相互独立；Release 附件可本地安装，不代表已经发布到 registry。
+
+## 在页面中捕获
+
+Agent 完成页面修改、等待布局稳定后，通过适用的页面模块或浏览器集成执行：
 
 ```js
-import { capture, download } from "@fallingepiphany/html2layers";
+import { capabilities, capture, download } from "@fallingepiphany/html2layers";
+
+const support = capabilities();
+if (!support.native || !support.statePreservingMove) {
+  throw new Error("目标标签页未暴露所需原生 API");
+}
 
 const result = await capture(document.querySelector("#card"), {
+  mode: "independent",
   scale: devicePixelRatio,
   padding: 8,
   layers: [
-    { selector: ".avatar", name: "包含裁剪的头像组件" },
+    { selector: ".avatar", name: "包含圆形裁剪的头像组件" },
     { selector: ".title", name: "标题" },
     { selector: ".media", name: "媒体组件" },
   ],
 });
+
 download(result, "layers.zip");
 ```
 
-ZIP 仅含 `layers.json` 与 `layers/layer-*.png`。`capture()` 先返回内存中的图层数据，压缩和下载是独立调用；不要求参考画面、合成器、误差分析或 Blender 先成功。
+示例选择器属于调用方页面，不是包内置的网站规则。省略 `layers` 可自动选择组件。圆形头像应选择拥有裁剪边界的外层组件；只选里面的 `<img>` 时，祖先裁剪会单独记录。
 
-注入 `dist/browser.global.js` 后可调用 `HTML2Layers.capture()`。`./node` 的 `browserSource()` / `saveCapture()` 只负责脚本传输和保存结果，不控制浏览器。
+`capture()` 返回内存中的 `{ manifest, assets }`；`archive()`、`download()` 是后续独立操作。捕获不以合成器、参考图、像素分析或 Blender 成功为前提。`mode: "composite"` 只保留外层效果组的完整子树，调整拆层边界，不执行合成。
 
-本地构建：`npm ci` → `npm run build` → `npm pack`；安装生成的 `fallingepiphany-html2layers-0.2.0.tgz`。GitHub Release 不等于 npm registry 发布。
+## Agent 通过现有 CDP 工具注入
 
-## 数据语义
+全局 bundle 暴露 `globalThis.HTML2Layers`。Agent 将脚本送入选定文档，再在同一文档中调用 `HTML2Layers.capabilities()`、`inspect()` 和 `capture()`。库本身不开标签页，也不连接 CDP。
 
-- `id`、`parentId`、`order`、`domPath`：选中节点的层级和 DOM 先序顺序，不把 DOM 顺序冒充 CSS 绘制顺序。
-- `geometry.viewportRect`：干预前直接读取的 `getBoundingClientRect()`，是变换后的视口轴对齐包围盒。
-- `geometry.relativeRect`：只减去捕获根的原始视口原点，不累乘祖先矩阵。
-- `geometry.nativeBorderBox`：原生快照在节点自身 CSS 变换前的局部边框盒尺寸。
-- `texture.width/height`：PNG 像素尺寸；`origin`、`localRect`、`padding`：局部 CSS 坐标，不是从参考画面拟合出的放置坐标。
-- `effects`：原始透明度、混合、滤镜、背景、裁剪、overflow、transform/transform-origin、独立变换属性和层叠属性。
-- `effectTreatment`：自身透明度、滤镜、裁剪由原生绘制烘焙；自身变换、外部混合/背景依赖、祖先效果仅记录，避免消费端重复应用。
-- `ancestors`：原始祖先矩形、滚动位置、属性和所属选中图层，不预先计算合成矩阵。
+Node 入口只提供待注入源码，并保存已经在浏览器中取得的结果：
 
-`independent` 自动选择自然组件边界，圆形头像选择裁剪容器。显式只选内部 `<img>` 时，祖先裁剪仅作为元数据并给出提示；需要圆形像素时应选裁剪组件。
+```js
+import { browserSource, saveCapture } from "@fallingepiphany/html2layers/node";
 
-`composite` 只控制选层：保留最外层效果子树后停止遍历，不再二次扫描、重新加入其内部效果组。它不启动合成器。
+const source = await browserSource();
+// Agent 通过自己的 CDP 求值工具注入 source，再从该文档的
+// HTML2Layers.capture(...) 调用中取回 result。
+```
 
-## 原 DOM 接入与恢复
+```js
+await saveCapture(result, "./capture-output");
+```
 
-在原位置插入一个 Canvas，用 `moveBefore()` 借用原组件。原节点、文档 SVG 定义和 Shadow DOM 保持原对象。包装导致已用尺寸变化时，只临时固定该根尺寸；检测到已检查的 CSS 上下文、邻居布局或不兼容包含块变化时，报错并恢复，不默认冻结样式重建页面。
+每次捕获使用新的输出目录。`saveCapture()` 负责写文件，不负责清理旧产物。页面准备、布局等待、状态核对、结果传输与交付步骤见[操作流程](skills/html2layers/references/workflow.md)。
 
-图片先做来源可读性探针。仅对不满足来源洁净规则的图片，临时使用 `crossorigin="anonymous"` 加载**同一个 URL**，不改写 `src`/`srcset`，服务器必须允许 CORS。不可读媒体、部分跨域 CSS 图片会明确拒绝。
+## 正确理解数据
 
-测试引擎的原生探针会把所选节点自身的旋转写进快照。因此取样期间会临时清除所选节点自身的 transform/translate/rotate/scale，保留原始矩形和变换数据，并在编码前恢复。不会把祖先矩阵烘焙进贴图，也不会用图像拟合坐标。
+| 数据                                      | 含义                                                                                   |
+| ----------------------------------------- | -------------------------------------------------------------------------------------- |
+| `geometry.viewportRect`                   | 调用时页面的原始 `getBoundingClientRect()`：变换后的视口轴对齐包围盒，捕获干预前读取。 |
+| `geometry.relativeRect`                   | 只减去捕获根的原始视口坐标原点。                                                       |
+| `geometry.nativeBorderBox`                | 所选元素自身 CSS 变换前，原生贴图的局部边框盒尺寸。                                    |
+| `texture`                                 | PNG 像素尺寸、缩放、局部原点/矩形与 padding。                                          |
+| `effects`、`effectTreatment`、`ancestors` | 原始 CSS，以及效果是已经烘焙还是仅记录为消费端元数据。                                 |
+| `id`、`parentId`、`order`、`domPath`      | 所选节点层级与 DOM 前序；不保证等同 CSS 实际绘制顺序。                                 |
 
-取得原生 `ElementImage` 后恢复节点位置、属性和样式，再将**同一个 Canvas** 转成 OffscreenCanvas 导出 PNG。原生快照不能绘制到另一个 Canvas。所有适配均记入 `intervention.adaptations`；取消和失败也走恢复路径，外部写入冲突会报告。
+自身透明度、滤镜和裁剪由原生绘制烘焙；自身变换、外部混合/背景依赖与祖先效果单独记录。不要再次乘上已经烘焙的透明度，也不要把变换后的 DOM 包围盒当作贴图局部尺寸。捕获不做图像配准、自动纠偏、祖先矩阵累乘或手工重组。
 
-这些临时移动仍可被页面脚本观察到。样式/布局检查不是完整 CSS 验证器，也不证明通用的逐像素一致；动态页面仍可能在捕获期间更新。数据包明确保留坐标系和处理状态，不用副本自洽指标代替真实画面验证。
+字段和坐标示例见[数据格式](docs/data-format.md)，函数、选项和错误说明见 [API](skills/html2layers/references/api.md)。
 
-## 版本边界与开发
+## Agent Skill
 
-0.2 使用 `html2layers/2` / `layers.json`，删除默认配准、`alignToReference`、`reconstruct`、`measure`、参考/合成/预览图和复制渲染管线；写入器拒绝 v1 数据，不能把旧 PNG 改标签当新捕获。
+[`skills/html2layers/`](skills/html2layers/) 可独立安装，包含职责边界、操作流程、API 参考、宿主界面元数据和 MIT 许可证，也随 npm 包提供。
 
-v0.1.0 和其 Blender 示例仍保留为 schema 1 的历史消费端；Blender 不属于 0.2 捕获契约，也不打入新 npm 包。合成器和完整画面验证由独立消费/验收流程承担。
+把整个目录复制到 Agent 宿主支持的技能目录。Codex 常用用户目录为 `~/.codex/skills/html2layers/`。从 npm 包取用时，源目录为 `node_modules/@fallingepiphany/html2layers/skills/html2layers/`。
 
-需要原生 HTML-in-Canvas、OffscreenCanvas 和保持状态的 DOM 移动；不提供降级引擎。支持捕获 `body` 下、现有 Canvas 之外的组件。
+```text
+使用 $html2layers 检查当前组件，通过 CDP 完成我要求的页面修改，
+再导出原生 PNG 图层和 JSON。页面控制规则留在 Agent 一侧。
+```
 
-`npm run format` 是统一格式化入口；`npm run check` 执行格式、类型与真实浏览器测试，覆盖原节点恢复、圆形裁剪、SVG/Shadow DOM/CORS、焦点选区、取消并发、原始坐标不受遮挡影响、变换前后尺寸区分、嵌套效果组和纯数据 ZIP。
+Skill 指导 Agent 执行工作；安装它不会给运行库增加浏览器控制能力。
 
-MIT 开源；网页内容仍保留原有权利。
+## 项目结构与开发
+
+```text
+src/                     捕获、选择规划/类型、可选 Node 输出
+skills/html2layers/      可独立安装的 Agent Skill 与按需参考
+docs/                    架构、数据格式和分发结构
+examples/                当前浏览器示例
+test/                    原生浏览器回归测试
+scripts/                 构建和统一格式化
+legacy/blender-schema-1/ 历史消费端，不进入 npm 包
+dist/                    构建生成的 bundle/声明，Git 忽略
+```
+
+源码仓库、npm 安装包、捕获 ZIP、会话工作区是不同产物，内容和排除项见[项目结构说明](docs/project-layout.md)。网页捕获数据和 `.blend` 文件保存在源码仓库之外。
+
+提交前执行 `npm run format`，用 `npm run check` 检查格式、类型、构建及真实浏览器行为；环境准备见 [CONTRIBUTING.md](CONTRIBUTING.md)。当前写入器只接受 schema 2，历史 schema 1 消费端保留在[源码仓库的 `legacy/` 目录](https://github.com/FallingEpiphany/html2layers/tree/main/legacy/blender-schema-1)。
+
+## License
+
+本项目代码、文档和 Skill 使用 [MIT 许可证](LICENSE)，SPDX 标识为 [`MIT`](https://spdx.org/licenses/MIT.html)。内嵌 `fflate` 的声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。捕获的网页文本、图片、视频帧等第三方内容保留原有权利，不因本项目开源而改用 MIT。
