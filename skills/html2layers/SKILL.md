@@ -1,11 +1,27 @@
 ---
 name: html2layers
-description: Capture a live web component as native HTML-in-Canvas PNG layers and structured DOM/CSS data with html2layers. Use for rendered UI layer extraction, including tasks where the Agent first edits the page through CDP.
+description: Capture and download a live web component directly inside its browser using the versioned html2layers module URL. Export native PNG layers and JSON hierarchy with a portable Blender importer, after any Agent-owned CDP page edits.
 ---
 
 # html2layers
 
 Produce a native layer data package from the user's current component. Keep browser control, capture, and consumption owned separately.
+
+## Default browser-first path
+
+After the Agent's requested page edits have settled, run this in that same document through its CDP evaluation tool or browser console:
+
+```js
+const h =
+  await import("https://cdn.jsdelivr.net/gh/FallingEpiphany/html2layers@browser-v0.3.0/browser.js");
+await h.captureAndDownload("#card", { blender: true });
+```
+
+Replace `#card` with the target selected from the live page. For routine delivery, include the portable Blender helper with `blender: true`; use data-only export when that is the requested result.
+
+This is the recommended path. It requires neither local source nor npm installation/registry publication, and does not move source through a Node environment. The browser caches the module; reuse it for later serial calls. Node ESM/`require()` and `browserSource()` remain optional local/offline integrations, not prerequisites. Ordinary browsers do not provide Node `require()` or resolve npm package names by themselves.
+
+The browser downloads the ZIP. The Agent receives a small receipt, not the PNG base64 payload. Observe the browser tool's download completion and attach the actual saved ZIP; `downloadRequested: true` alone is not proof that it was saved.
 
 ## Ownership
 
@@ -25,19 +41,9 @@ Read [references/workflow.md](references/workflow.md) when editing, injecting, t
 
 ## Capture the current DOM
 
-Prefer the self-contained versioned browser module URL. In the target document, load it once with `await import()` and call `captureAndDownload()` for direct browser delivery:
+The browser-first call checks required native support itself. Use `h.capabilities()` when diagnosing an unsupported document rather than adding a routine source-transfer or preflight sequence. Native HTML-in-Canvas, OffscreenCanvas drawing and state-preserving moves are required. Network/CORS/CSP policy must allow the module URL; report a blocking constraint instead of silently changing security policy.
 
-```js
-const h =
-  await import("https://cdn.jsdelivr.net/gh/FallingEpiphany/html2layers@browser-v0.3.0/browser.js");
-await h.captureAndDownload("#card", { blender: true });
-```
-
-`#card` is a caller-selected example. Keep the real target selection in the current Agent task. The module is cached by the browser; reuse it for serial captures. This path needs no Node installation or source transfer. If network/CSP rules block the URL, report that constraint; the library does not change security policy.
-
-Node `require()`/ESM, `browserSource()` and local injection remain optional integrations when the environment calls for them. Ordinary browsers do not resolve npm package names or provide `require`. Neither runtime entry opens a browser or connects to CDP.
-
-Check `capabilities()` in this document. Native HTML-in-Canvas, OffscreenCanvas drawing and state-preserving moves are required. If unavailable, report the capability gap. Do not substitute screenshots, Playwright rendering, DOM clones, frozen styles or another renderer.
+If native support is unavailable, report the gap. Do not substitute screenshots, Playwright rendering, DOM clones, frozen styles or another renderer. Neither runtime entry opens a browser or connects to CDP.
 
 Read [references/api.md](references/api.md) for actual functions, options and errors. Use the one-call delivery path for routine captures; use `inspect()` / `capture()` when detailed in-memory access helps. Do not load another version or instance to bypass an active capture.
 
@@ -54,11 +60,25 @@ Geometry is measured from the Agent-edited page before capture intervention. Use
 
 Return capture delivery before optional rendering or verification. `captureAndDownload()` requests a browser download and returns a small receipt, not base64 assets. With `blender: true`, the ZIP also includes the standalone importer, guide and software license. This packaging needs no Blender process. The default data archive still contains only `layers.json` and declared PNGs. Keep Agent notes and consumer renders separate.
 
+The Blender-ready ZIP contains:
+
+```text
+layers.json
+layers/layer-*.png
+import_blender.py
+BLENDER.md
+LICENSE.html2layers
+```
+
+PNG paths are flat. `layers.json` is structured JSON whose `layers[]` array uses `id`/`parentId` links to express the selected-layer tree. It is not a list of unrelated siblings and is not the complete DOM. Keep one canonical hierarchy; do not add a duplicate nested `children` tree.
+
 ## Optional Blender consumer
 
 The shipped schema-2 importer turns the flat JSON's `id`/`parentId` links into actual Blender object parenting. It packs the textures, keeps raw layer metadata, and uses baked PNG alpha once. The Outliner represents selected layers, not the complete DOM; do not invent intermediate groups that were never selected.
 
 An Agent with installed Blender may explicitly call the optional Node `exportBlender()` entry, or run the delivered Python helper through its Blender tools. A `.blend` file requires Blender execution; the browser can already finish its ZIP delivery without it. Treat unsupported consumer effects and consumer/render failures separately from successful native capture.
+
+For a delivered ZIP, extract it and run `import_blender.py` in Blender's Text Editor; it defaults to the adjacent `layers.json`. A saved scene has real parent-child objects in the Outliner and embedded textures. These are separate consumer outputs, not extra browser-side capture prerequisites.
 
 ## Validate and hand off
 

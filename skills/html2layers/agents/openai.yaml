@@ -1,4 +1,4 @@
 interface:
   display_name: "html2layers"
-  short_description: "Capture live DOM as native layered textures"
-  default_prompt: "Use $html2layers to capture the selected component after any requested page edits through CDP."
+  short_description: "Capture and deliver native UI layers in the browser"
+  default_prompt: "Use $html2layers to apply my requested page edits through CDP, load the versioned SDK directly in that browser, and download the native layer ZIP with Blender support."
