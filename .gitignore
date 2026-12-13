@@ -1,9 +1,0 @@
-node_modules/
-dist/
-captures/
-*.tgz
-__pycache__/
-*.blend*
-.DS_Store
-.playwright-mcp/
-work/

@@ -1,0 +1,10 @@
+{
+  "version": "0.4.1",
+  "sourceCommit": "d18a6b5f6b5adf170742634f779bcd4c9ac93d70",
+  "files": {
+    "browser.js": "1065c18c7fd25a9de8c7128c76e5ec660f4c98b468096a796ac8b3645ff8ad0d",
+    "browser.global.js": "d623811a95313c56f164a066b77db18eeebc48d878c097c529ac6d2ffe5040c7",
+    "LICENSE": "1520eda50db86c6fbe29ae5a4813522a3cd52197e474fa132abb78501e994cce",
+    "THIRD_PARTY_NOTICES.md": "0e9d640143ce2a38456417c4c89446474c8cd8d1514f6af050639e7c086be459"
+  }
+}
